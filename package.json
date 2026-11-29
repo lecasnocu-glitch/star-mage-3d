@@ -1,0 +1,13 @@
+{
+  "name": "cyber-mage-boss",
+  "version": "1.0.0",
+  "description": "赛博法师：物理结印打 AI BOSS (Wio Terminal + Grove Beginner Kit + AI)",
+  "type": "commonjs",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "pptxgenjs": "^4.0.1"
+  }
+}

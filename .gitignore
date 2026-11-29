@@ -1,0 +1,7 @@
+node_modules/
+cp210x_driver/
+*.log
+*.zip
+.DS_Store
+Thumbs.db
+public/models/20261128*.glb
