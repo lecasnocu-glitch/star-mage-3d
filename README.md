@@ -3,6 +3,9 @@
 > **星阙 OPC 超级个体孵化器 · 挑战吧！BUILDER 第 4 期黑客松作品**
 > **第 17 组 · 星辰小队（树叶 · 粒秋 · 小梅）**
 
+- 🎮 **在线直接试玩（GitHub Pages）**：https://lecasnocu-glitch.github.io/star-mage-3d/
+- 🎬 **在线路演 PPT**：https://lecasnocu-glitch.github.io/star-mage-3d/ppt.html
+
 一款融合 **Three.js 原生 3D 奇幻双世界**、**双开源硬件 100% 全模块物理结印**、**全套键鼠 3A 操控**、**AI 动态语音 BOSS** 与 **三套场景专属电影级 BGM** 的沉浸式 3D 魔法冒险游戏。
 
 ![黄金夕阳海畔自由岛](public/ppt_assets/lv1_island_ref.jpg)

@@ -460,8 +460,8 @@
     </div>
   </div>
 
-  <script src="/three.min.js"></script>
-  <script src="/GLTFLoader.js"></script>
+  <script src="./three.min.js"></script>
+  <script src="./GLTFLoader.js"></script>
   <script>
     // =========================================================================
     // 1. 全局配置与音频系统
@@ -795,7 +795,7 @@
     const texLoader = new THREE.TextureLoader();
 
     // 360° AI 手绘天空穹顶（第 1 关：黄金夕阳天空）
-    const skyTex = texLoader.load('/textures/skybox.jpg');
+    const skyTex = texLoader.load('./textures/skybox.jpg');
     skyTex.encoding = THREE.sRGBEncoding;
     const skyDome = new THREE.Mesh(
       new THREE.SphereGeometry(210, 48, 32),
@@ -861,7 +861,7 @@
     const playerLight = new THREE.PointLight(0xf97316, 2.8, 16);
     scene.add(playerLight);
 
-    const floorTex = texLoader.load('/textures/stone_floor.jpg');
+    const floorTex = texLoader.load('./textures/stone_floor.jpg');
     floorTex.encoding = THREE.sRGBEncoding;
     floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
     floorTex.repeat.set(3, 3);
@@ -1917,8 +1917,8 @@
         slot.add(m);
       }, undefined, () => {});
     }
-    tryLoadGLB('/models/mage.glb', playerModelSlot, 3.1, 0.05, Math.PI);
-    tryLoadGLB('/models/boss.glb', bossModelSlot, 5.4, -2.5, 0);
+    tryLoadGLB('./models/mage.glb', playerModelSlot, 3.1, 0.05, Math.PI);
+    tryLoadGLB('./models/boss.glb', bossModelSlot, 5.4, -2.5, 0);
 
     // =========================================================================
     // 4. Web Serial 双串口直连（Wio 魔杖 + Grove 祭坛）
@@ -2490,7 +2490,7 @@
       sunLight.color.setHex(isLv2 ? 0xbae6fd : 0xffb870);
 
       // 切换 BOSS 模型：第 2 关加载深海皇冠小黑猫大魔王 cat_boss.glb！
-      tryLoadGLB(isLv2 ? '/models/cat_boss.glb' : '/models/boss.glb', bossModelSlot, 6.2, -2.8, 0);
+      tryLoadGLB(isLv2 ? './models/cat_boss.glb' : './models/boss.glb', bossModelSlot, 6.2, -2.8, 0);
 
       const btnLv = document.getElementById('btnLevel2');
       if (btnLv) btnLv.textContent = isLv2 ? '🌇 切第1关:夕阳岛' : '🌊 切第2关:深海世界';
@@ -2612,16 +2612,34 @@
       else { for (let i = game.slimes.length - 1; i >= 0; i--) damageSlime(i, 240, game.player.elem); }
     }
 
+    // 本地静态托管（如 GitHub Pages）兜底 AI 台词引擎，确保零后端也能实时语音嘲讽
+    function localFallbackTaunt(eventType, weakIdx, bossHp) {
+      const wName = (ELEMENTS[weakIdx] && ELEMENTS[weakIdx].name) || '烈焰';
+      const bank = {
+        start: ['哼，小小星辰法师也敢闯进我的圣殿？看招！', '欢迎来到终极决战，让我看看你的魔法有几分火候！'],
+        evolve: [`护盾重构完成！现在只有${wName}魔法才能伤到我！`, `我已经识破你的套路了！快切换${wName}属性来接招吧！`],
+        laser: ['光影审判即将降临！快按住 Shift 或捂住光敏藏进暗影里！'],
+        shield: ['魔法护盾已展开！快按 Q 键或大力拍桌震碎我的护盾！'],
+        sonic: ['可恶的金色共鸣声波！竟然震散了我的弹幕！'],
+        lowhp: [`核心魔力仅剩 ${bossHp}%！不可能，我可是皇冠大魔王，绝不认输！`],
+      };
+      const arr = bank[eventType] || bank.evolve;
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
     async function requestBossTaunt(eventType) {
       const mostUsed = game.elemUsage.indexOf(Math.max(...game.elemUsage));
+      const bossHp = Math.round((game.boss.hp / game.boss.maxHp) * 100);
       try {
         const resp = await fetch('/api/boss-taunt', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ eventType, bossWeakness: game.boss.weakness, playerMostUsedElem: mostUsed, phase: game.boss.phase, bossHp: Math.round((game.boss.hp / game.boss.maxHp) * 100), aiConfig }),
+          body: JSON.stringify({ eventType, bossWeakness: game.boss.weakness, playerMostUsedElem: mostUsed, phase: game.boss.phase, bossHp, aiConfig }),
         });
+        if (!resp.ok) throw new Error('static-host');
         const data = await resp.json();
-        if (data.text) speakStory(data.text, '👑 OMEGA-9');
+        if (data.text) { speakStory(data.text, '👑 皇冠大魔王'); return; }
       } catch {}
+      speakStory(localFallbackTaunt(eventType, game.boss.weakness, bossHp), '👑 皇冠大魔王');
     }
 
     function damageBoss(baseDmg, elem, label = '') {
@@ -2734,17 +2752,26 @@
         <div class="stat-cell">暗影躲避<b>${s.shadowDodges}次</b></div>
         <div class="stat-cell">拍桌碎盾<b>${s.tableSlams}次</b></div>
       `;
+      let rep = null;
       try {
         const resp = await fetch('/api/battle-report', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ stats: s, aiConfig }),
         });
-        const rep = await resp.json();
-        document.getElementById('repRank').textContent = rep.rank || 'S+';
-        document.getElementById('repBadge').textContent = `称号：${rep.title || '星辰大魔导师'}`;
-        document.getElementById('repComment').textContent = rep.comment || '';
-        speakStory(victory ? `太厉害了！你获得了${rep.rank}级称号，${rep.title}！` : `别灰心，重新调整元素再来挑战吧！`);
+        if (resp.ok) rep = await resp.json();
       } catch {}
+      if (!rep) {
+        const rank = victory ? (durationSec <= 60 ? 'S+' : 'S') : (s.totalDamage >= 800 ? 'A' : 'B');
+        const title = s.sonicBlasts >= 3 ? '星辰狮吼大魔导师' : (s.tableSlams >= 2 ? '深海破盾战神' : (victory ? '紫翼星辰大魔导师' : '星海见习法师'));
+        const comment = victory
+          ? `华丽通关！你在 ${durationSec} 秒内击败了皇冠大魔王，施法 ${s.swings} 次、最高 ${s.maxCombo} 连击。暗夜紫晶恶魔大翼为你加冕！`
+          : `虽败犹荣！本次共造成 ${s.totalDamage} 点伤害，善用 R 键恶魔翼起飞、Shift 隐身与 Q 键破盾，下次必胜！`;
+        rep = { rank, title, comment };
+      }
+      document.getElementById('repRank').textContent = rep.rank || 'S+';
+      document.getElementById('repBadge').textContent = `称号：${rep.title || '星辰大魔导师'}`;
+      document.getElementById('repComment').textContent = rep.comment || '';
+      speakStory(victory ? `太厉害了！你获得了${rep.rank}级称号，${rep.title}！` : `别灰心，重新调整元素再来挑战吧！`);
     }
 
     // 实时圆形小地图绘制（整座蔚蓝海畔自由岛！）
