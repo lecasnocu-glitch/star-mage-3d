@@ -149,57 +149,106 @@ const wavPath = path.join(SCRATCH, 'promo_bgm.wav');
 buildPromoBgmWav(wavPath);
 console.log('BGM_WAV_READY:', wavPath);
 
-const args = [];
-scenes.forEach((sc, i) => {
-  const absImg = path.join(ROOT, sc.img);
-  if (!fs.existsSync(absImg)) throw new Error('Missing scene image: ' + absImg);
-  args.push('-loop', '1', '-t', '5.5', '-i', absImg);
-  fs.writeFileSync(path.join(SCRATCH, `t${i}.txt`), sc.title, 'utf8');
-  fs.writeFileSync(path.join(SCRATCH, `s${i}.txt`), sc.sub, 'utf8');
-});
-args.push('-i', wavPath);
+const rawWebm = path.join(SCRATCH, 'promo_raw.webm');
+let args = [];
 
-// 构建 filter_complex：1280x720 运镜 + 电影字幕条 + xfade 丝滑转场
-const filters = [];
-scenes.forEach((sc, i) => {
-  const zp = sc.zoomDir === 'in'
-    ? `zoompan=z='1+0.00055*on':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=165:fps=30:s=1280x720`
-    : `zoompan=z='1.09-0.00055*on':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=165:fps=30:s=1280x720`;
-  const tFile = path.join(SCRATCH, `t${i}.txt`).replace(/\\/g, '/').replace(':', '\\:');
-  const sFile = path.join(SCRATCH, `s${i}.txt`).replace(/\\/g, '/').replace(':', '\\:');
-  filters.push(
-    `[${i}:v]scale=1600:900:force_original_aspect_ratio=increase,crop=1600:900,${zp},` +
-    `drawbox=x=0:y=568:w=1280:h=152:color=black@0.56:t=fill,` +
-    `drawbox=x=0:y=568:w=1280:h=3:color=0xfbbf24@0.85:t=fill,` +
-    `drawtext=fontfile='${fontEsc}':textfile='${tFile}':fontcolor=white:fontsize=38:x=(w-text_w)/2:y=592:shadowcolor=black@0.85:shadowx=2:shadowy=2,` +
-    `drawtext=fontfile='${fontEsc}':textfile='${sFile}':fontcolor=0xfde68a:fontsize=23:x=(w-text_w)/2:y=650:shadowcolor=black@0.85:shadowx=2:shadowy=2,` +
-    `setpts=PTS-STARTPTS,format=yuv420p[v${i}]`
+if (fs.existsSync(rawWebm) && fs.statSync(rawWebm).size > 100000) {
+  console.log('LIVE_RECORDING_DETECTED:', rawWebm, '-> 合成真实 3D 实机 30s 宣传片！');
+  scenes.forEach((sc, i) => {
+    fs.writeFileSync(path.join(SCRATCH, `t${i}.txt`), sc.title, 'utf8');
+    fs.writeFileSync(path.join(SCRATCH, `s${i}.txt`), sc.sub, 'utf8');
+  });
+
+  // 裁剪 2240x1400 为 1280x720 电影宽屏 + 底部半透明字幕条 + 6 段精准踩点双语感中文大字
+  const chain = [
+    'fps=30',
+    'scale=1280:720:force_original_aspect_ratio=increase',
+    'crop=1280:720',
+    'drawbox=x=0:y=582:w=1280:h=138:color=black@0.52:t=fill',
+    'drawbox=x=0:y=582:w=1280:h=3:color=0xfbbf24@0.85:t=fill',
+  ];
+  scenes.forEach((_, i) => {
+    const t0 = (i * 5.0).toFixed(1);
+    const t1 = ((i + 1) * 5.0 - 0.1).toFixed(1);
+    const tFile = path.join(SCRATCH, `t${i}.txt`).replace(/\\/g, '/').replace(':', '\\:');
+    const sFile = path.join(SCRATCH, `s${i}.txt`).replace(/\\/g, '/').replace(':', '\\:');
+    chain.push(
+      `drawtext=fontfile='${fontEsc}':textfile='${tFile}':fontcolor=white:fontsize=36:x=(w-text_w)/2:y=600:shadowcolor=black@0.85:shadowx=2:shadowy=2:enable='between(t,${t0},${t1})'`
+    );
+    chain.push(
+      `drawtext=fontfile='${fontEsc}':textfile='${sFile}':fontcolor=0xfde68a:fontsize=22:x=(w-text_w)/2:y=656:shadowcolor=black@0.85:shadowx=2:shadowy=2:enable='between(t,${t0},${t1})'`
+    );
+  });
+  chain.push('format=yuv420p');
+
+  args = [
+    '-i', rawWebm,
+    '-i', wavPath,
+    '-vf', chain.join(','),
+    '-map', '0:v',
+    '-map', '1:a',
+    '-c:v', 'libx264',
+    '-pix_fmt', 'yuv420p',
+    '-crf', '24',
+    '-preset', 'medium',
+    '-r', '30',
+    '-c:a', 'aac',
+    '-b:a', '128k',
+    '-t', '30.0',
+    '-movflags', '+faststart',
+    '-y', OUT_MP4
+  ];
+} else {
+  scenes.forEach((sc, i) => {
+    const absImg = path.join(ROOT, sc.img);
+    if (!fs.existsSync(absImg)) throw new Error('Missing scene image: ' + absImg);
+    args.push('-loop', '1', '-t', '5.5', '-i', absImg);
+    fs.writeFileSync(path.join(SCRATCH, `t${i}.txt`), sc.title, 'utf8');
+    fs.writeFileSync(path.join(SCRATCH, `s${i}.txt`), sc.sub, 'utf8');
+  });
+  args.push('-i', wavPath);
+
+  const filters = [];
+  scenes.forEach((sc, i) => {
+    const zp = sc.zoomDir === 'in'
+      ? `zoompan=z='1+0.00055*on':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=165:fps=30:s=1280x720`
+      : `zoompan=z='1.09-0.00055*on':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=165:fps=30:s=1280x720`;
+    const tFile = path.join(SCRATCH, `t${i}.txt`).replace(/\\/g, '/').replace(':', '\\:');
+    const sFile = path.join(SCRATCH, `s${i}.txt`).replace(/\\/g, '/').replace(':', '\\:');
+    filters.push(
+      `[${i}:v]scale=1600:900:force_original_aspect_ratio=increase,crop=1600:900,${zp},` +
+      `drawbox=x=0:y=568:w=1280:h=152:color=black@0.56:t=fill,` +
+      `drawbox=x=0:y=568:w=1280:h=3:color=0xfbbf24@0.85:t=fill,` +
+      `drawtext=fontfile='${fontEsc}':textfile='${tFile}':fontcolor=white:fontsize=38:x=(w-text_w)/2:y=592:shadowcolor=black@0.85:shadowx=2:shadowy=2,` +
+      `drawtext=fontfile='${fontEsc}':textfile='${sFile}':fontcolor=0xfde68a:fontsize=23:x=(w-text_w)/2:y=650:shadowcolor=black@0.85:shadowx=2:shadowy=2,` +
+      `setpts=PTS-STARTPTS,format=yuv420p[v${i}]`
+    );
+  });
+
+  const transitions = ['fade', 'wipeleft', 'smoothleft', 'dissolve', 'fade'];
+  let prev = 'v0';
+  for (let i = 1; i < scenes.length; i++) {
+    const offset = (i * 5.0).toFixed(1);
+    const out = i === scenes.length - 1 ? 'vout' : `vx${i}`;
+    filters.push(`[${prev}][v${i}]xfade=transition=${transitions[i - 1]}:duration=0.5:offset=${offset}[${out}]`);
+    prev = out;
+  }
+
+  args.push(
+    '-filter_complex', filters.join(';'),
+    '-map', '[vout]',
+    '-map', `${scenes.length}:a`,
+    '-c:v', 'libx264',
+    '-pix_fmt', 'yuv420p',
+    '-crf', '23',
+    '-preset', 'medium',
+    '-c:a', 'aac',
+    '-b:a', '128k',
+    '-t', '30.0',
+    '-movflags', '+faststart',
+    '-y', OUT_MP4
   );
-});
-
-const transitions = ['fade', 'wipeleft', 'smoothleft', 'dissolve', 'fade'];
-let prev = 'v0';
-for (let i = 1; i < scenes.length; i++) {
-  const offset = (i * 5.0).toFixed(1);
-  const out = i === scenes.length - 1 ? 'vout' : `vx${i}`;
-  filters.push(`[${prev}][v${i}]xfade=transition=${transitions[i - 1]}:duration=0.5:offset=${offset}[${out}]`);
-  prev = out;
 }
-
-args.push(
-  '-filter_complex', filters.join(';'),
-  '-map', '[vout]',
-  '-map', `${scenes.length}:a`,
-  '-c:v', 'libx264',
-  '-pix_fmt', 'yuv420p',
-  '-crf', '23',
-  '-preset', 'medium',
-  '-c:a', 'aac',
-  '-b:a', '128k',
-  '-t', '30.0',
-  '-movflags', '+faststart',
-  '-y', OUT_MP4
-);
 
 console.log('Running ffmpeg to render 30s promo video...');
 const res = spawnSync(FFMPEG, args, { encoding: 'utf8' });

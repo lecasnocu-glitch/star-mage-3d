@@ -228,6 +228,21 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, buildOfflineReport(s));
   }
 
+  // API 3：接收游戏内 canvas3d.captureStream 录制的 30 秒原始实机 WebM 视频
+  if (req.method === 'POST' && urlPath === '/api/save-promo-webm') {
+    const dir = 'C:\\Users\\hw\\.gemini\\antigravity\\brain\\598360d1-59e7-4df1-8e0e-0e911f2ca1fd\\scratch\\promo_build';
+    fs.mkdirSync(dir, { recursive: true });
+    const out = path.join(dir, 'promo_raw.webm');
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const buf = Buffer.concat(chunks);
+      fs.writeFileSync(out, buf);
+      return sendJson(res, 200, { ok: true, bytes: buf.length, path: out });
+    });
+    return;
+  }
+
   // 静态文件托管
   let filePath = path.join(PUBLIC_DIR, urlPath === '/' ? 'index.html' : urlPath);
   if (!filePath.startsWith(PUBLIC_DIR)) {

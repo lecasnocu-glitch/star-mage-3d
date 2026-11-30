@@ -3488,6 +3488,135 @@
       }
     });
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    // =========================================================================
+    // 7. ?recordPromo=1 全自动 30 秒 3D 实机导演录屏模式（平时玩家游玩不激活）
+    // =========================================================================
+    if (new URLSearchParams(location.search).get('recordPromo') === '1') {
+      (() => {
+        ['.hud-top', '.center-stack', '.left-bottom', '.right-bottom', '#startModal', '#reportModal', '#demoDock'].forEach((sel) => {
+          const el = document.querySelector(sel);
+          if (el) el.style.display = 'none';
+        });
+        const recBadge = document.createElement('div');
+        recBadge.id = 'recStatus';
+        recBadge.style.cssText = 'position:fixed;top:12px;left:12px;z-index:9999;background:rgba(15,23,42,0.88);color:#fde047;padding:8px 14px;border-radius:10px;font:700 13px monospace;border:1px solid #f59e0b;';
+        recBadge.textContent = 'PROMO_INIT';
+        document.body.appendChild(recBadge);
+
+        setTimeout(() => {
+          startGame();
+          audioEnabled = false;
+          game.player.maxHp = 9999;
+          game.player.hp = 9999;
+          const modal = document.getElementById('startModal');
+          if (modal) modal.style.display = 'none';
+
+          const stream = canvas3d.captureStream(30);
+          const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+          const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6000000 });
+          const chunks = [];
+          recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+          recorder.onstop = async () => {
+            recBadge.textContent = 'PROMO_UPLOADING';
+            try {
+              const blob = new Blob(chunks, { type: 'video/webm' });
+              const resp = await fetch('/api/save-promo-webm', { method: 'POST', body: blob });
+              const data = await resp.json();
+              recBadge.textContent = data && data.ok ? `PROMO_RECORD_DONE (${data.bytes} bytes)` : 'PROMO_RECORD_ERROR';
+            } catch (err) {
+              recBadge.textContent = 'PROMO_RECORD_ERROR';
+            }
+          };
+
+          recorder.start(500);
+          const t0 = performance.now();
+          let stepFlag = 0;
+
+          // 30 秒全自动导演镜头与招式编排
+          const dirLoop = setInterval(() => {
+            const sec = (performance.now() - t0) / 1000;
+            recBadge.textContent = `PROMO_RECORDING ${sec.toFixed(1)}s / 30.5s`;
+            game.player.hp = 9999;
+            camYaw += 0.011; // 丝滑电影环绕运镜
+
+            if (sec >= 0.0 && stepFlag < 1) {
+              stepFlag = 1;
+              keys['KeyW'] = true;
+            }
+            if (sec >= 5.2 && stepFlag < 2) {
+              stepFlag = 2;
+              triggerDash();
+            }
+            if (sec >= 6.2 && stepFlag < 3) {
+              stepFlag = 3;
+              setElement(1);
+              castSpell(true, 1.8);
+            }
+            if (sec >= 7.0 && stepFlag < 4) {
+              stepFlag = 4;
+              setElement(2);
+              castSpell(true, 1.8);
+            }
+            if (sec >= 7.8 && stepFlag < 5) {
+              stepFlag = 5;
+              triggerSonicBlast();
+            }
+            if (sec >= 8.8 && stepFlag < 6) {
+              stepFlag = 6;
+              triggerDash();
+            }
+            if (sec >= 10.0 && stepFlag < 7) {
+              stepFlag = 7;
+              keys['KeyW'] = false;
+              setElement(0);
+              triggerWindHeal();
+            }
+            if (sec >= 15.0 && stepFlag < 8) {
+              stepFlag = 8;
+              switchLevel(2);
+              game.player.maxHp = 9999;
+              game.player.hp = 9999;
+              game.boss.active = true;
+              bossGroup.visible = true;
+              keys['KeyW'] = true;
+            }
+            if (sec >= 20.2 && stepFlag < 9) {
+              stepFlag = 9;
+              triggerWindHeal();
+            }
+            if (sec >= 22.8 && stepFlag < 10) {
+              stepFlag = 10;
+              triggerTableSlam();
+            }
+            if (sec >= 24.0 && stepFlag < 11) {
+              stepFlag = 11;
+              triggerDash();
+            }
+            if (sec >= 25.2 && stepFlag < 12) {
+              stepFlag = 12;
+              keys['KeyW'] = false;
+              game.player.energy = 100;
+              triggerDualResonance();
+            }
+            if (sec >= 26.8 && stepFlag < 13) {
+              stepFlag = 13;
+              game.player.energy = 100;
+              triggerUltimate();
+            }
+            if (sec >= 28.2 && stepFlag < 14) {
+              stepFlag = 14;
+              triggerSonicBlast();
+            }
+            if (sec >= 30.5) {
+              clearInterval(dirLoop);
+              keys['KeyW'] = false;
+              if (recorder.state !== 'inactive') recorder.stop();
+            }
+          }, 33);
+        }, 2500);
+      })();
+    }
   </script>
 </body>
 </html>
