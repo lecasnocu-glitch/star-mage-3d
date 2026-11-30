@@ -6,6 +6,7 @@
 
 [![Live Demo](https://img.shields.io/badge/🎮_在线试玩-GitHub_Pages-10b981?style=for-the-badge)](https://lecasnocu-glitch.github.io/star-mage-3d/)
 [![Keynote PPT](https://img.shields.io/badge/🎬_路演_PPT-在线全屏演示-ec4899?style=for-the-badge)](https://lecasnocu-glitch.github.io/star-mage-3d/ppt.html)
+[![Promo Video](https://img.shields.io/badge/🎥_30s官方宣传片-在线观看-f59e0b?style=for-the-badge)](https://lecasnocu-glitch.github.io/star-mage-3d/ppt_assets/promo.mp4)
 [![Three.js](https://img.shields.io/badge/Three.js-WebGL_3D-38bdf8?style=for-the-badge)](#)
 [![Web Serial](https://img.shields.io/badge/Web_Serial-双硬件零驱动直连-f59e0b?style=for-the-badge)](#)
 [![Node.js](https://img.shields.io/badge/Node.js_v24-零依赖后端-8b5cf6?style=for-the-badge)](#)
@@ -17,7 +18,9 @@
 
 <img src="public/ppt_assets/demon_wings_live.png" alt="星辰小法师 3D 主视觉：暗夜紫晶恶魔大翼高空腾飞" width="100%" />
 
-**👉 点击即玩，无需安装**：[**https://lecasnocu-glitch.github.io/star-mage-3d/**](https://lecasnocu-glitch.github.io/star-mage-3d/) &nbsp;|&nbsp; **🎬 在线路演 PPT**：[**https://lecasnocu-glitch.github.io/star-mage-3d/ppt.html**](https://lecasnocu-glitch.github.io/star-mage-3d/ppt.html)
+**👉 点击即玩，无需安装**：[**https://lecasnocu-glitch.github.io/star-mage-3d/**](https://lecasnocu-glitch.github.io/star-mage-3d/) &nbsp;|&nbsp; **🎬 在线路演 PPT**：[**https://lecasnocu-glitch.github.io/star-mage-3d/ppt.html**](https://lecasnocu-glitch.github.io/star-mage-3d/ppt.html) &nbsp;|&nbsp; **🎥 30s 官方宣传大片**：[**https://lecasnocu-glitch.github.io/star-mage-3d/ppt_assets/promo.mp4**](https://lecasnocu-glitch.github.io/star-mage-3d/ppt_assets/promo.mp4)（PPT 第 2 页自动加载全屏播放）
+
+> ✨ **最新更新**：游戏右上角新增 **「🎭 换模型」** 按钮，支持一键点击切换 **3D 主角/BOSS 模型** 与 **AI 对话模型**（含 Gemini / Claude / DeepSeek 等主流预设）！
 
 </div>
 
