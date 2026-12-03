@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>星辰小法师 3D · 第17组 星辰小队 路演发布会</title>
+  <style>
+    :root {
+      --bg: #070914;
+      --gold: #fcd34d;
+      --gold-2: #f59e0b;
+      --cyan: #67e8f9;
+      --purple: #c084fc;
+      --pink: #f472b6;
+      --glass: rgba(15, 20, 42, 0.48);
+      --glass-strong: rgba(12, 16, 36, 0.72);
+      --border: rgba(255, 255, 255, 0.16);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: #fff;
+      font-family: "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    /* 动态星尘粒子画布（全屏梦幻氛围） */
+    #starCanvas {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      z-index: 15; pointer-events: none; opacity: 0.75;
+    }
+
+    .deck { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
+
+    .slide {
+      position: absolute; inset: 0;
+      opacity: 0; pointer-events: none;
+      transform: scale(1.03);
+      transition: opacity 0.65s cubic-bezier(.22,1,.36,1), transform 0.75s cubic-bezier(.22,1,.36,1);
+      overflow: hidden;
+      display: flex; flex-direction: column;
+    }
+    .slide.active { opacity: 1; pointer-events: auto; transform: scale(1); z-index: 2; }
+
+    /* 全出血背景与梦幻极光层 */
+    .bg-img {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      object-fit: cover; z-index: 0;
+      filter: saturate(1.15) contrast(1.04);
+      animation: slowZoom 22s ease-in-out infinite alternate;
+    }
+    @keyframes slowZoom {
+      from { transform: scale(1.0); }
+      to   { transform: scale(1.08); }
+    }
+    .aurora {
+      position: absolute; inset: 0; z-index: 1; pointer-events: none;
+      background:
+        radial-gradient(ellipse 65% 55% at 15% 15%, rgba(168, 85, 247, 0.28), transparent 65%),
+        radial-gradient(ellipse 60% 50% at 85% 80%, rgba(56, 189, 248, 0.26), transparent 65%),
+        radial-gradient(ellipse 50% 45% at 50% 50%, rgba(251, 191, 36, 0.10), transparent 70%);
+    }
+    .scrim-cover {
+      position: absolute; inset: 0; z-index: 1;
+      background: radial-gradient(circle at 50% 48%, rgba(10, 14, 34, 0.28) 0%, rgba(6, 8, 20, 0.84) 86%);
+    }
+    .scrim-cinema {
+      position: absolute; inset: 0; z-index: 1;
+      background: linear-gradient(180deg, rgba(7,9,20,0.42) 0%, rgba(7,9,20,0.06) 44%, rgba(7,9,20,0.78) 82%, rgba(7,9,20,0.96) 100%);
+    }
+    .scrim-deep {
+      position: absolute; inset: 0; z-index: 1;
+      background: linear-gradient(135deg, rgba(10, 13, 30, 0.90) 0%, rgba(18, 12, 40, 0.84) 52%, rgba(7, 22, 42, 0.88) 100%);
+    }
+
+    /* 优雅顶部导航眉 */
+    .topbar {
+      position: relative; z-index: 20;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 26px 60px 0;
+    }
+    .brand-chip {
+      display: inline-flex; align-items: center; gap: 10px;
+      padding: 7px 18px; border-radius: 999px;
+      background: rgba(12, 16, 36, 0.52);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      font-size: 12.5px; font-weight: 700; letter-spacing: 2px;
+      color: var(--gold);
+    }
+    .team-mini {
+      font-size: 12.5px; letter-spacing: 1.5px; color: rgba(255,255,255,0.68); font-weight: 600;
+    }
+
+    /* 正文主内容 */
+    .wrap {
+      position: relative; z-index: 20; flex: 1;
+      padding: 24px 60px 76px;
+      display: flex; flex-direction: column; justify-content: center;
+      min-height: 0;
+    }
+
+    /* 烫金星辰大标题 */
+    .hero-name {
+      font-size: clamp(54px, 6.8vw, 104px);
+      font-weight: 900; line-height: 1.04; letter-spacing: 2px;
+      background: linear-gradient(180deg, #ffffff 0%, #fef08a 52%, #f59e0b 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 12px 36px rgba(245, 158, 11, 0.35));
+    }
+    .hero-en {
+      font-size: 14px; font-weight: 700; letter-spacing: 8px;
+      color: rgba(255, 255, 255, 0.72); margin-bottom: 14px;
+    }
+    .hero-sub {
+      font-size: clamp(18px, 1.8vw, 25px); font-weight: 500;
+      color: rgba(255, 255, 255, 0.90); letter-spacing: 1px;
+      margin-top: 14px; text-shadow: 0 4px 20px rgba(0,0,0,0.65);
+    }
+
+    /* 封面悬浮双角色水晶球 */
+    .cover-stage {
+      flex: 1; display: grid; grid-template-columns: 220px 1fr 220px;
+      align-items: center; gap: 24px;
+    }
+    .orb-wrap {
+      display: flex; flex-direction: column; align-items: center;
+      animation: floatY 4.5s ease-in-out infinite;
+    }
+    .orb-wrap.right { animation-delay: -2.2s; }
+    @keyframes floatY {
+      0%, 100% { transform: translateY(0); }
+      50%      { transform: translateY(-14px); }
+    }
+    .orb {
+      width: 176px; height: 176px; border-radius: 50%; padding: 5px;
+      background: linear-gradient(135deg, #67e8f9, #818cf8, #c084fc);
+      box-shadow: 0 0 55px rgba(103, 232, 249, 0.45), inset 0 0 20px rgba(255,255,255,0.4);
+    }
+    .orb.boss {
+      background: linear-gradient(135deg, #f472b6, #a855f7, #fbbf24);
+      box-shadow: 0 0 55px rgba(244, 114, 182, 0.48), inset 0 0 20px rgba(255,255,255,0.4);
+    }
+    .orb img {
+      width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block;
+      border: 3px solid rgba(7, 9, 20, 0.85);
+    }
+    .orb-tag {
+      margin-top: 14px; padding: 6px 16px; border-radius: 999px;
+      background: rgba(10, 14, 34, 0.65); backdrop-filter: blur(12px);
+      border: 1px solid rgba(255,255,255,0.2);
+      font-size: 13px; font-weight: 700; letter-spacing: 1px;
+    }
+    .team-ribbon {
+      margin-top: 34px; display: inline-flex; align-items: center; gap: 14px;
+      padding: 10px 26px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08); backdrop-filter: blur(16px);
+      border: 1px solid rgba(252, 211, 77, 0.35);
+      font-size: 14px; color: rgba(255,255,255,0.9);
+    }
+    .team-ribbon strong { color: var(--gold); }
+
+    /* 角色图鉴双海报（原神/米哈游风格） */
+    .duo-showcase {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 32px;
+      height: 100%; max-height: 70vh; align-items: stretch;
+    }
+    .hero-poster {
+      position: relative; border-radius: 28px; overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+      display: flex; align-items: flex-end;
+    }
+    .hero-poster img {
+      position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+      transition: transform 0.6s ease;
+    }
+    .hero-poster:hover img { transform: scale(1.04); }
+    .poster-mask {
+      position: absolute; inset: 0;
+      background: linear-gradient(180deg, rgba(7,9,20,0.05) 35%, rgba(7,9,20,0.88) 100%);
+    }
+    .poster-info {
+      position: relative; z-index: 2; padding: 32px 34px; width: 100%;
+    }
+    .poster-role {
+      font-size: 12px; font-weight: 800; letter-spacing: 3px; margin-bottom: 8px;
+    }
+    .poster-name { font-size: 34px; font-weight: 900; margin-bottom: 10px; }
+    .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill {
+      padding: 6px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
+      background: rgba(255,255,255,0.12); backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+
+    /* 全屏风景画报底部悬浮条 */
+    .world-footer {
+      margin-top: auto;
+      display: flex; align-items: flex-end; justify-content: space-between; gap: 32px;
+    }
+    .world-glass {
+      padding: 26px 34px; border-radius: 24px; max-width: 660px;
+      background: rgba(9, 13, 28, 0.58); backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .world-title { font-size: clamp(32px, 3.6vw, 50px); font-weight: 900; line-height: 1.12; margin-bottom: 8px; }
+    .world-desc { font-size: 16px; color: rgba(255,255,255,0.85); line-height: 1.55; }
+    .stat-chips { display: flex; gap: 14px; flex-shrink: 0; }
+    .stat-chip {
+      padding: 16px 22px; border-radius: 20px; text-align: center; min-width: 118px;
+      background: rgba(9, 13, 28, 0.62); backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+    .stat-chip .num { font-size: 28px; font-weight: 900; line-height: 1.1; }
+    .stat-chip .lbl { font-size: 12px; color: rgba(255,255,255,0.72); margin-top: 4px; }
+
+    /* 特效拼贴页（左大图 + 右悬浮卡） */
+    .fx-grid {
+      display: grid; grid-template-columns: 1.38fr 0.85fr; gap: 34px;
+      align-items: center; height: 100%; max-height: 70vh;
+    }
+    .fx-frame {
+      position: relative; width: 100%; height: 100%;
+      border-radius: 28px; overflow: hidden;
+      border: 1px solid rgba(192, 132, 252, 0.45);
+      box-shadow: 0 26px 70px rgba(139, 92, 246, 0.28);
+      background: #04060e;
+    }
+    .fx-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .fx-tag {
+      position: absolute; left: 22px; bottom: 22px;
+      padding: 9px 20px; border-radius: 999px;
+      background: rgba(12, 8, 28, 0.78); backdrop-filter: blur(14px);
+      border: 1px solid rgba(232, 121, 249, 0.5);
+      color: #f5d0fe; font-size: 14px; font-weight: 800;
+    }
+    .fx-cards { display: flex; flex-direction: column; gap: 18px; }
+    .fx-card {
+      padding: 22px 24px; border-radius: 22px;
+      background: rgba(18, 22, 46, 0.64); backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      display: flex; align-items: center; gap: 18px;
+      transition: transform 0.25s, border-color 0.25s;
+    }
+    .fx-card:hover { transform: translateX(6px); border-color: rgba(232, 121, 249, 0.55); }
+    .fx-ico {
+      width: 54px; height: 54px; border-radius: 16px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; font-size: 26px;
+      background: linear-gradient(135deg, rgba(168,85,247,0.32), rgba(244,114,182,0.22));
+      border: 1px solid rgba(255,255,255,0.18);
+    }
+    .fx-card h3 { font-size: 19px; font-weight: 800; margin-bottom: 4px; }
+    .fx-card p  { font-size: 13.5px; color: rgba(255,255,255,0.75); line-height: 1.45; }
+
+    /* 三列流光 AI 卡片 */
+    .ai-cards {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px;
+      margin-top: 26px;
+    }
+    .ai-card {
+      padding: 34px 28px; border-radius: 26px;
+      background: linear-gradient(160deg, rgba(255,255,255,0.09) 0%, rgba(15,20,42,0.58) 100%);
+      backdrop-filter: blur(20px);
+      border: 1px solid rgba(255,255,255,0.18);
+      box-shadow: 0 20px 50px rgba(0,0,0,0.35);
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .ai-num { font-size: 42px; font-weight: 900; opacity: 0.25; line-height: 1; }
+    .ai-card h3 { font-size: 22px; font-weight: 800; }
+    .ai-card p  { font-size: 14.5px; color: rgba(255,255,255,0.78); line-height: 1.65; }
+
+    /* 视频放映厅 */
+    .cinema-box {
+      position: relative; flex: 1; max-height: 68vh; margin-top: 14px;
+      border-radius: 28px; overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: #03050c;
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.65);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .cinema-box video { width: 100%; height: 100%; object-fit: cover; display: none; }
+    .cinema-box.has video { display: block; }
+    .cinema-box.has .c-empty { display: none; }
+    .c-empty {
+      position: relative; width: 100%; height: 100%;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center;
+    }
+    .c-empty img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.36; filter: blur(2px); }
+    .play-glow {
+      position: relative; z-index: 2; width: 92px; height: 92px; border-radius: 50%;
+      background: linear-gradient(135deg, #fcd34d, #f472b6, #a855f7);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 34px; color: #fff; cursor: pointer;
+      box-shadow: 0 0 60px rgba(244, 114, 182, 0.65);
+      transition: transform 0.22s;
+    }
+    .play-glow:hover { transform: scale(1.09); }
+
+    /* 终页行动按钮 */
+    .magic-btn {
+      display: inline-flex; align-items: center; gap: 12px;
+      padding: 18px 46px; border-radius: 999px;
+      background: linear-gradient(135deg, #fcd34d 0%, #f472b6 55%, #a855f7 100%);
+      color: #fff; font-size: 20px; font-weight: 900; text-decoration: none;
+      letter-spacing: 1px;
+      box-shadow: 0 16px 48px rgba(244, 114, 182, 0.55);
+      transition: transform 0.22s, filter 0.22s;
+    }
+    .magic-btn:hover { transform: translateY(-3px) scale(1.03); filter: brightness(1.08); }
+
+    /* 底部极简悬浮导航 */
+    .dock {
+      position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+      z-index: 60; display: flex; align-items: center; gap: 10px;
+      padding: 8px 16px; border-radius: 999px;
+      background: rgba(10, 14, 34, 0.72); backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+    }
+    .dock-btn {
+      border: none; background: rgba(255,255,255,0.08); color: #fff;
+      padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 700;
+      cursor: pointer; text-decoration: none; transition: all 0.18s;
+    }
+    .dock-btn:hover { background: rgba(255,255,255,0.2); }
+    .dock-play {
+      background: linear-gradient(135deg, #f59e0b, #ec4899);
+      box-shadow: 0 4px 18px rgba(236, 72, 153, 0.45);
+    }
+    .dots { display: flex; gap: 7px; margin: 0 6px; }
+    .dot {
+      width: 8px; height: 8px; border-radius: 999px;
+      background: rgba(255,255,255,0.28); cursor: pointer; transition: all 0.25s;
+    }
+    .dot.active { width: 28px; background: linear-gradient(90deg, var(--gold), var(--pink)); }
+  </style>
+</head>
+<body>
+  <canvas id="starCanvas"></canvas>
+
+  <div class="deck">
+
+    <!-- P1：星海奇幻主视觉封面 -->
+    <section class="slide active">
+      <img class="bg-img" src="./textures/skybox.jpg" alt="星海云端" />
+      <div class="scrim-cover"></div>
+      <div class="aurora"></div>
+      <div class="topbar">
+        <span class="brand-chip">✦ 挑战吧！BUILDER · 第4期路演</span>
+        <span class="team-mini">第 17 组 · 星辰小队</span>
+      </div>
+      <div class="wrap">
+        <div class="cover-stage">
+          <div class="orb-wrap">
+            <div class="orb"><img src="./models/mage_ref.jpg" alt="星辰小法师" /></div>
+            <span class="orb-tag" style="color:var(--cyan);">星辰小法师</span>
+          </div>
+          <div style="text-align:center;">
+            <div class="hero-en">STAR MAGE 3D ADVENTURE</div>
+            <div class="hero-name">星辰小法师</div>
+            <div class="hero-sub">从黄金夕阳海岛，潜入梦幻发光的深海亚特兰蒂斯</div>
+            <div class="team-ribbon">
+              <span>第 17 组</span> · <strong>星辰小队</strong> · <span>送你一颗圣诞树</span>
+            </div>
+          </div>
+          <div class="orb-wrap right">
+            <div class="orb boss"><img src="./models/boss_ref.jpg" alt="皇冠小黑猫" /></div>
+            <span class="orb-tag" style="color:var(--pink);">皇冠小黑猫大魔王</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- P2：🎬 游戏宣传片首映 -->
+    <section class="slide">
+      <img class="bg-img" src="./ppt_assets/lv2_ocean_live.png" alt="深海氛围" style="filter:blur(22px) brightness(0.45);" />
+      <div class="aurora"></div>
+      <div class="topbar">
+        <span class="brand-chip" style="color:var(--pink);">🎬 01 · 官方概念宣传片</span>
+        <label class="dock-btn" style="cursor:pointer;">
+          📂 导入本地 .mp4 视频
+          <input type="file" id="vInput" accept="video/*" style="display:none;" />
+        </label>
+      </div>
+      <div class="wrap" style="padding-top:16px;">
+        <div class="cinema-box" id="cBox">
+          <video id="cVideo" controls playsinline loop></video>
+          <div class="c-empty">
+            <img src="./ppt_assets/lv1_island_ref.jpg" alt="宣传片封面" />
+            <div style="position:relative; z-index:2; display:flex; flex-direction:column; align-items:center; gap:16px;">
+              <label for="vInput" class="play-glow" title="点击导入 MP4">▶</label>
+              <div style="font-size:30px; font-weight:900; text-shadow:0 4px 20px rgba(0,0,0,0.8);">《星辰小法师》3D 宣传大片</div>
+              <div style="font-size:15px; color:rgba(255,255,255,0.82);">点击播放或直接将剪辑好的 <strong>.mp4</strong> 拖入银幕即可全屏放映</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- P3：原创 3D 潮玩角色图鉴 -->
+    <section class="slide">
+      <img class="bg-img" src="./textures/skybox.jpg" alt="云海" style="filter:blur(24px) brightness(0.32);" />
+      <div class="scrim-deep"></div>
+      <div class="topbar">
+        <span class="brand-chip">✦ 02 · 原创 3D 角色图鉴</span>
+        <span class="team-mini">混元 3D · 潮玩级高精度模型</span>
+      </div>
+      <div class="wrap">
+        <div class="duo-showcase">
+          <div class="hero-poster" style="border-color:rgba(103,232,249,0.4);">
+            <img src="./models/mage_ref.jpg" alt="星辰小法师" />
+            <div class="poster-mask"></div>
+            <div class="poster-info">
+              <div class="poster-role" style="color:var(--cyan);">PROTAGONIST · 主角</div>
+              <div class="poster-name">星辰小法师</div>
+              <div class="pills">
+                <span class="pill">🔥 烈焰 / ❄️ 寒冰 / ⚡ 雷霆</span>
+                <span class="pill">😈 暗夜紫晶恶魔大翼</span>
+                <span class="pill">🌀 720° 星光前滚翻</span>
+              </div>
+            </div>
+          </div>
+          <div class="hero-poster" style="border-color:rgba(244,114,182,0.45);">
+            <img src="./models/boss_ref.jpg" alt="皇冠小黑猫大魔王" />
+            <div class="poster-mask"></div>
+            <div class="poster-info">
+              <div class="poster-role" style="color:var(--pink);">FINAL BOSS · 深海大魔王</div>
+              <div class="poster-name">皇冠小黑猫</div>
+              <div class="pills">
+                <span class="pill">👑 珍珠圣殿守护者</span>
+                <span class="pill">🗣️ AI 实时中文语音嘲讽</span>
+                <span class="pill">✨ 多阶段炫彩弹幕</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- P4：第一关 · 黄金夕阳海畔自由岛 -->
+    <section class="slide">
+      <img class="bg-img" src="./ppt_assets/lv1_island_ref.jpg" alt="黄金夕阳海岛" />
+      <div class="scrim-cinema"></div>
+      <div class="topbar">
+        <span class="brand-chip">🌇 03 · 第一关 · 陆地与天空</span>
+        <span class="team-mini">SUNSET COASTAL ISLAND</span>
+      </div>
+      <div class="wrap">
+        <div class="world-footer">
+          <div class="world-glass">
+            <div class="world-title">黄金夕阳 · 星辰海畔自由岛</div>
+            <div class="world-desc">宫崎骏风海滨商铺长街、红色魔法邮筒与旋转风车，在落日熔金中自由探索。</div>
+          </div>
+          <div class="stat-chips">
+            <div class="stat-chip"><div class="num" style="color:var(--gold);">3 座</div><div class="lbl">元素水晶石碑</div></div>
+            <div class="stat-chip"><div class="num" style="color:var(--cyan);">360°</div><div class="lbl">全景自由视角</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- P5：暗夜紫晶恶魔大翼 & 高光战斗特效 -->
+    <section class="slide">
+      <img class="bg-img" src="./ppt_assets/lv1_island_ref.jpg" alt="背景" style="filter:blur(26px) brightness(0.32);" />
+      <div class="aurora"></div>
+      <div class="topbar">
+        <span class="brand-chip" style="color:var(--purple);">😈 04 · 炸裂视觉特效</span>
+        <span class="team-mini">AERIAL FLIGHT &amp; MAGIC COMBAT</span>
+      </div>
+      <div class="wrap">
+        <div class="fx-grid">
+          <div class="fx-frame">
+            <img src="./ppt_assets/demon_wings_live.png" onerror="this.src='./ppt_assets/elf_wings_live.png'" alt="暗夜紫晶恶魔大翼实机" />
+            <div class="fx-tag">😈 暗夜紫晶恶魔大翼 · 3D 实机腾飞</div>
+          </div>
+          <div class="fx-cards">
+            <div class="fx-card">
+              <div class="fx-ico">😈</div>
+              <div>
+                <h3 style="color:#f5d0fe;">暗夜紫晶恶魔大翼</h3>
+                <p>一键展翼腾空，伴随霓虹紫红星尘高空航拍俯瞰全岛</p>
+              </div>
+            </div>
+            <div class="fx-card">
+              <div class="fx-ico">🌀</div>
+              <div>
+                <h3 style="color:var(--cyan);">720° 星光前滚翻</h3>
+                <p>高速星芒光柱翻滚冲刺 15 米，华丽闪避首领弹幕</p>
+              </div>
+            </div>
+            <div class="fx-card">
+              <div class="fx-ico">🔥</div>
+              <div>
+                <h3 style="color:var(--gold);">元素共鸣组合技</h3>
+                <p>风助火势火龙卷、雷公怒吼天雷阵与金色共鸣光球</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- P6：第二关 · 梦幻发光深海亚特兰蒂斯 -->
+    <section class="slide">
+      <img class="bg-img" src="./ppt_assets/lv2_ocean_live.png" alt="深海亚特兰蒂斯" />
+      <div class="scrim-cinema"></div>
+      <div class="topbar">
+        <span class="brand-chip" style="color:var(--cyan);">🌊 05 · 第二关 · 奇幻深海</span>
+        <span class="team-mini">BIOLUMINESCENT ATLANTIS</span>
+      </div>
+      <div class="wrap">
+        <div class="world-footer">
+          <div class="world-glass">
+            <div class="world-title">梦幻发光 · 深海亚特兰蒂斯</div>
+            <div class="world-desc">丁达尔水下阳光穿透荧光珊瑚礁与脉动水母群，掀起深海漩涡决战皇冠小黑猫！</div>
+          </div>
+          <div class="stat-chips">
+            <div class="stat-chip"><div class="num" style="color:var(--cyan);">24 簇</div><div class="lbl">荧光珊瑚礁</div></div>
+            <div class="stat-chip"><div class="num" style="color:var(--pink);">16 只</div><div class="lbl">脉动发光水母</div></div>
+            <div class="stat-chip"><div class="num" style="color:var(--gold);">200+</div><div class="lbl">实时升腾气泡</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- P7：AI 实时赋能 -->
+    <section class="slide">
+      <img class="bg-img" src="./ppt_assets/lv2_ocean_live.png" alt="深海虚化" style="filter:blur(26px) brightness(0.32);" />
+      <div class="scrim-deep"></div>
+      <div class="aurora"></div>
+      <div class="topbar">
+        <span class="brand-chip" style="color:var(--gold);">🤖 06 · AI 实时互动引擎</span>
+        <span class="team-mini">AI × 3D GAMEPLAY</span>
+      </div>
+      <div class="wrap">
+        <div style="text-align:center;">
+          <div class="world-title" style="font-size:clamp(34px,3.8vw,52px);">让奇幻世界真正「活」起来</div>
+        </div>
+        <div class="ai-cards">
+          <div class="ai-card" style="border-top:3px solid var(--cyan);">
+            <div class="ai-num">01</div>
+            <h3 style="color:var(--cyan);">混元 3D 潮玩资产</h3>
+            <p>快速生成高精度盲盒风小法师与皇冠小黑猫 .glb 模型，构建独特原创视觉 IP。</p>
+          </div>
+          <div class="ai-card" style="border-top:3px solid var(--pink);">
+            <div class="ai-num">02</div>
+            <h3 style="color:var(--pink);">AI 实时语音 BOSS</h3>
+            <p>皇冠小黑猫会针对你的高光操作即时生成傲娇台词，并以甜美中文语音播报。</p>
+          </div>
+          <div class="ai-card" style="border-top:3px solid var(--gold);">
+            <div class="ai-num">03</div>
+            <h3 style="color:var(--gold);">S+ 专属荣誉战报</h3>
+            <p>通关后 AI 自动颁发独一无二的魔法师称号与战报评语，情绪价值拉满。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- P8：Live Demo 梦幻终页 -->
+    <section class="slide">
+      <img class="bg-img" src="./textures/skybox.jpg" alt="星海终页" />
+      <div class="scrim-cover"></div>
+      <div class="aurora"></div>
+      <div class="topbar">
+        <span class="brand-chip">🎪 LIVE DEMO · 现场体验</span>
+        <span class="team-mini">第 17 组 · 星辰小队</span>
+      </div>
+      <div class="wrap" style="align-items:center; text-align:center;">
+        <div class="hero-en">READY FOR MAGIC?</div>
+        <div class="hero-name" style="font-size:clamp(48px,6vw,88px);">百闻不如一玩</div>
+        <div class="hero-sub" style="margin-bottom:36px;">
+          夕阳海岛 · 紫翼飞翔 · 潜入深海 · 决战皇冠小黑猫大魔王
+        </div>
+        <a href="./" class="magic-btn">🚀 立即进入 3D 游戏世界</a>
+        <div class="team-ribbon" style="margin-top:34px;">
+          感谢评委与全场伙伴 · <strong>第 17 组 星辰小队</strong>（送你一颗圣诞树）
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- 悬浮底部导航坞 -->
+  <div class="dock">
+    <button class="dock-btn" id="bPrev">←</button>
+    <div class="dots" id="dots"></div>
+    <button class="dock-btn" id="bNext">→</button>
+    <button class="dock-btn" id="bFs" title="全屏 (F11)">⛶</button>
+    <a href="./" class="dock-btn dock-play">🎮 开玩</a>
+  </div>
+
+  <script>
+    // 1. 梦幻星尘粒子动画
+    const canvas = document.getElementById('starCanvas');
+    const ctx = canvas.getContext('2d');
+    let W = 0, H = 0;
+    const stars = Array.from({ length: 68 }, () => ({
+      x: Math.random(), y: Math.random(),
+      r: 0.8 + Math.random() * 2.2,
+      vx: (Math.random() - 0.5) * 0.00018,
+      vy: -0.00012 - Math.random() * 0.00028,
+      a: 0.25 + Math.random() * 0.65,
+      col: ['#ffffff', '#fde68a', '#67e8f9', '#f5d0fe'][Math.floor(Math.random() * 4)],
+    }));
+    function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
+    window.addEventListener('resize', resize); resize();
+    (function animStars() {
+      ctx.clearRect(0, 0, W, H);
+      for (const s of stars) {
+        s.x = (s.x + s.vx + 1) % 1;
+        s.y = (s.y + s.vy + 1) % 1;
+        ctx.globalAlpha = s.a * (0.65 + 0.35 * Math.sin(Date.now() * 0.002 + s.x * 20));
+        ctx.fillStyle = s.col;
+        ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.r, 0, Math.PI * 2); ctx.fill();
+      }
+      requestAnimationFrame(animStars);
+    })();
+
+    // 2. 幻灯片切换（支持键盘 + 滚轮 + 圆点）
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    const dotsBox = document.getElementById('dots');
+    let cur = 0, wheelLock = 0;
+    slides.forEach((_, i) => {
+      const d = document.createElement('div');
+      d.className = 'dot';
+      d.onclick = () => show(i);
+      dotsBox.appendChild(d);
+    });
+    const dots = Array.from(dotsBox.children);
+
+    function show(n) {
+      cur = Math.max(0, Math.min(slides.length - 1, n));
+      slides.forEach((s, i) => s.classList.toggle('active', i === cur));
+      dots.forEach((d, i) => d.classList.toggle('active', i === cur));
+    }
+    document.getElementById('bPrev').onclick = () => show(cur - 1);
+    document.getElementById('bNext').onclick = () => show(cur + 1);
+    document.getElementById('bFs').onclick = () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    };
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); show(cur + 1); }
+      if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); show(cur - 1); }
+    });
+    window.addEventListener('wheel', (e) => {
+      const now = Date.now();
+      if (now - wheelLock < 550) return;
+      if (Math.abs(e.deltaY) > 25) {
+        wheelLock = now;
+        show(cur + (e.deltaY > 0 ? 1 : -1));
+      }
+    }, { passive: true });
+
+    // 3. 宣传片视频导入/拖放/自动读取
+    const cBox = document.getElementById('cBox');
+    const cVideo = document.getElementById('cVideo');
+    const vInput = document.getElementById('vInput');
+    function playFile(f) {
+      if (!f) return;
+      cVideo.src = URL.createObjectURL(f);
+      cBox.classList.add('has');
+      cVideo.play().catch(() => {});
+    }
+    vInput.addEventListener('change', (e) => playFile(e.target.files?.[0]));
+    cBox.addEventListener('dragover', (e) => { e.preventDefault(); cBox.style.borderColor = '#f472b6'; });
+    cBox.addEventListener('dragleave', () => { cBox.style.borderColor = 'rgba(255,255,255,0.22)'; });
+    cBox.addEventListener('drop', (e) => {
+      e.preventDefault(); cBox.style.borderColor = 'rgba(255,255,255,0.22)';
+      const f = e.dataTransfer?.files?.[0];
+      if (f && f.type.startsWith('video/')) playFile(f);
+    });
+    fetch('./ppt_assets/promo.mp4', { method: 'HEAD' }).then((r) => {
+      if (r.ok) { cVideo.src = './ppt_assets/promo.mp4'; cBox.classList.add('has'); }
+    }).catch(() => {});
+
+    show(0);
+  </script>
+</body>
+</html>

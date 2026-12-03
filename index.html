@@ -1,0 +1,3622 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>星辰小法师 3D：浮空群岛冒险 × AI 魔神决战</title>
+  <style>
+    :root {
+      --glass: rgba(255, 255, 255, 0.82);
+      --border: rgba(255, 255, 255, 0.78);
+      --ink: #0f172a;
+      --fire: #f97316;
+      --ice: #06b6d4;
+      --thunder: #a855f7;
+      --gold: #f59e0b;
+      --green: #10b981;
+      --danger: #ef4444;
+    }
+
+    * { box-sizing: border-box; user-select: none; }
+    html, body {
+      margin: 0; padding: 0;
+      width: 100%; height: 100%;
+      overflow: hidden;
+      background: #87ceeb;
+      color: var(--ink);
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    #canvas3d {
+      position: fixed; inset: 0;
+      width: 100vw; height: 100vh;
+      display: block; z-index: 1;
+    }
+
+    #shadowVignette {
+      position: fixed; inset: 0; pointer-events: none; z-index: 3;
+      background: radial-gradient(circle at center, rgba(45, 10, 95, 0.12) 30%, rgba(76, 29, 149, 0.72) 100%);
+      opacity: 0; transition: opacity 0.18s;
+    }
+    #shadowVignette.active { opacity: 1; }
+
+    #hurtFlash {
+      position: fixed; inset: 0; pointer-events: none; z-index: 4;
+      background: radial-gradient(circle at center, transparent 40%, rgba(239, 68, 68, 0.6) 100%);
+      opacity: 0; transition: opacity 0.12s;
+    }
+
+    #elemAuraOverlay {
+      position: fixed; inset: 0; pointer-events: none; z-index: 2;
+      background: radial-gradient(circle at center, transparent 58%, rgba(249, 115, 22, 0.24) 100%);
+      transition: background 0.35s ease;
+    }
+
+    /* 顶部精致毛玻璃 HUD（永远置顶，不被欢迎弹窗遮挡！） */
+    .hud-top {
+      position: fixed; top: 14px; left: 16px; right: 16px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; z-index: 60;
+    }
+
+    .glass-card {
+      pointer-events: auto;
+      background: var(--glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 9px 14px;
+      box-shadow: 0 8px 26px rgba(15, 23, 42, 0.15);
+    }
+
+    /* 左上：主线任务追踪卡 */
+    .quest-card { width: 300px; }
+    .quest-head {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 11px; font-weight: 800; color: #0284c7; margin-bottom: 4px;
+    }
+    .quest-step-badge {
+      background: #e0f2fe; color: #0369a1;
+      padding: 1px 7px; border-radius: 999px; font-size: 10px;
+    }
+    .quest-desc { font-size: 13px; font-weight: 800; color: #0f172a; line-height: 1.4; }
+    .crystal-row {
+      display: flex; gap: 6px; margin-top: 7px; font-size: 11px; font-weight: 700;
+    }
+    .c-pill {
+      flex: 1; text-align: center; padding: 3px 4px; border-radius: 7px;
+      background: rgba(15, 23, 42, 0.08); color: #64748b; transition: all 0.25s;
+    }
+    .c-pill.got {
+      background: linear-gradient(135deg, #fef08a, #f59e0b);
+      color: #78350f; box-shadow: 0 2px 10px rgba(245, 158, 11, 0.45);
+    }
+
+    /* 中央：剧情提示气泡 + BOSS 血条（仅在 BOSS 战时显露血条） */
+    .center-stack {
+      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+      width: min(44vw, 520px); z-index: 10; pointer-events: none;
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+    }
+
+    .boss-bar-card {
+      width: 100%;
+      background: var(--glass); backdrop-filter: blur(14px);
+      border: 1px solid var(--border); border-radius: 16px; padding: 9px 16px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
+      display: none;
+    }
+    .boss-bar-card.show { display: block; }
+    .boss-meta { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 800; margin-bottom: 6px; }
+    .weak-badge { padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; color: #fff; }
+    .bar-bg { height: 10px; background: rgba(15, 23, 42, 0.14); border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; width: 100%; border-radius: 999px; transition: width 0.14s ease-out; }
+
+    .story-bubble {
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(12px);
+      border: 1px solid #fff; border-radius: 14px;
+      padding: 8px 18px; font-size: 13px; font-weight: 700; color: #1e293b;
+      text-align: center; box-shadow: 0 6px 24px rgba(15, 23, 42, 0.14);
+      max-width: 100%;
+    }
+
+    .interact-prompt {
+      position: fixed; bottom: 132px; left: 50%; transform: translateX(-50%);
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      color: #fff; font-size: 14px; font-weight: 800;
+      padding: 9px 22px; border-radius: 999px;
+      box-shadow: 0 8px 26px rgba(14, 165, 233, 0.5);
+      display: none; z-index: 12; pointer-events: none;
+      animation: bouncePrompt 0.7s infinite alternate;
+    }
+    @keyframes bouncePrompt {
+      from { transform: translateX(-50%) translateY(0); }
+      to { transform: translateX(-50%) translateY(-5px); }
+    }
+
+    .crisis-toast {
+      background: linear-gradient(135deg, #ef4444, #f97316);
+      color: #fff; font-size: 15px; font-weight: 900;
+      padding: 9px 22px; border-radius: 12px;
+      box-shadow: 0 8px 28px rgba(239, 68, 68, 0.55);
+      display: none; animation: pulseToast 0.4s infinite alternate;
+    }
+    @keyframes pulseToast { from { transform: scale(1); } to { transform: scale(1.06); } }
+
+    /* 物理交互大招电影级特写横幅（向全场评委秀出真实传感数字！） */
+    #physBanner {
+      position: fixed; top: 142px; left: 50%; transform: translateX(-50%) scale(0.85);
+      padding: 10px 26px; border-radius: 999px;
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.92), rgba(139, 92, 246, 0.92));
+      border: 2px solid rgba(255, 255, 255, 0.85);
+      color: #fff; font-size: 18px; font-weight: 900; letter-spacing: 1px;
+      box-shadow: 0 12px 36px rgba(14, 165, 233, 0.55);
+      pointer-events: none; z-index: 40;
+      opacity: 0; transition: all 0.22s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+      white-space: nowrap;
+    }
+    #physBanner.show { opacity: 1; transform: translateX(-50%) scale(1.0); }
+
+    /* 路演导演快捷触发浮层 */
+    #demoDock {
+      position: fixed; top: 62px; right: 16px; z-index: 65;
+      background: rgba(255, 255, 255, 0.94); backdrop-filter: blur(14px);
+      border: 1px solid #fff; border-radius: 16px; padding: 12px;
+      box-shadow: 0 12px 36px rgba(15, 23, 42, 0.22);
+      display: none; flex-direction: column; gap: 7px; width: 230px;
+    }
+    #demoDock.show { display: flex; }
+    #demoDock .dock-title { font-size: 12px; font-weight: 800; color: #0284c7; margin-bottom: 2px; }
+
+    /* 右上按钮组 */
+    .top-actions {
+      display: flex; gap: 6px; pointer-events: auto;
+      flex-wrap: wrap; justify-content: flex-end; max-width: 360px;
+    }
+    button.chip {
+      background: var(--glass); backdrop-filter: blur(12px);
+      color: #0f172a; border: 1px solid var(--border);
+      border-radius: 999px; padding: 6px 12px;
+      font-size: 12px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 5px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12); transition: all 0.15s;
+    }
+    button.chip:hover { background: #fff; transform: translateY(-1px); }
+    button.chip.connected { background: #dcfce7; border-color: #10b981; color: #065f46; }
+    button.chip.primary {
+      background: linear-gradient(135deg, #0ea5e9, #8b5cf6);
+      border: none; color: #fff; box-shadow: 0 4px 16px rgba(14, 165, 233, 0.4);
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #ef4444; }
+    .connected .dot { background: #10b981; }
+
+    /* 底部 HUD */
+    .hud-bottom {
+      position: fixed; bottom: 16px; left: 16px; right: 16px;
+      display: flex; justify-content: space-between; align-items: flex-end;
+      pointer-events: none; z-index: 10;
+    }
+
+    .player-panel { width: 270px; pointer-events: auto; }
+    .elem-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 7px 0; }
+    .elem-btn {
+      text-align: center; padding: 5px 4px; border-radius: 8px;
+      font-size: 12px; font-weight: 800; background: rgba(15, 23, 42, 0.06);
+      color: #475569; cursor: pointer; transition: all 0.15s;
+    }
+    .elem-btn.active { color: #fff; transform: scale(1.04); }
+    .elem-btn.e0.active { background: linear-gradient(135deg,#f97316,#ef4444); }
+    .elem-btn.e1.active { background: linear-gradient(135deg,#06b6d4,#0284c7); }
+    .elem-btn.e2.active { background: linear-gradient(135deg,#a855f7,#7c3aed); }
+
+    .mini-sensors { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; font-size: 11px; color: #475569; }
+    .mini-s-item { background: rgba(15, 23, 42, 0.06); border-radius: 7px; padding: 4px 7px; }
+    .mini-s-head { display: flex; justify-content: space-between; margin-bottom: 2px; }
+    .mini-s-head b { color: #0f172a; font-family: Consolas, monospace; }
+    .mini-track { height: 4px; background: rgba(15, 23, 42, 0.12); border-radius: 99px; overflow: hidden; }
+    .mini-fill { height: 100%; width: 0%; transition: width 0.06s linear; }
+
+    /* 右下：实时圆形小地图 + 操作提示 */
+    .right-bottom {
+      display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+    }
+    .minimap-wrap {
+      width: 148px; height: 148px; border-radius: 50%;
+      background: rgba(15, 23, 42, 0.65);
+      border: 3px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.3);
+      overflow: hidden; position: relative;
+    }
+    #minimapCanvas { width: 100%; height: 100%; display: block; }
+
+    .key-hints { display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; max-width: 340px; }
+    .hint-tag {
+      background: var(--glass); backdrop-filter: blur(12px);
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 5px 10px; font-size: 11px; font-weight: 700; color: #1e293b;
+      display: inline-flex; align-items: center; gap: 4px;
+      transition: all 0.14s ease;
+    }
+    .hint-tag.hw-active {
+      background: linear-gradient(135deg, #0ea5e9, #8b5cf6);
+      color: #fff; border-color: #fff;
+      transform: scale(1.1);
+      box-shadow: 0 0 18px rgba(14, 165, 233, 0.75);
+    }
+    .hint-tag.hw-active kbd { background: rgba(255,255,255,0.28); }
+    .hint-tag kbd {
+      background: #0f172a; color: #fff; padding: 1px 5px; border-radius: 4px;
+      font-family: Consolas, monospace; font-size: 10px;
+    }
+
+    #floatLayer { position: fixed; inset: 0; pointer-events: none; z-index: 8; overflow: hidden; }
+    .float-dmg {
+      position: absolute; font-weight: 900;
+      text-shadow: 0 2px 10px rgba(0,0,0,0.65), 0 0 3px #fff;
+      transform: translate(-50%, -50%); white-space: nowrap;
+    }
+
+    /* 弹窗 */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(8px); display: flex; align-items: center; justify-content: center; z-index: 50;
+    }
+    .modal-overlay.hidden { display: none; }
+    .modal-card {
+      width: min(92vw, 540px); background: rgba(255, 255, 255, 0.95);
+      border: 1px solid #fff; border-radius: 22px; padding: 26px 30px;
+      box-shadow: 0 24px 60px rgba(15, 23, 42, 0.3); text-align: center; color: #0f172a;
+    }
+    .modal-card h1 {
+      margin: 0 0 8px; font-size: 25px;
+      background: linear-gradient(135deg, #0284c7, #7c3aed);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .rank-big { font-size: 62px; font-weight: 900; color: #f59e0b; line-height: 1.1; }
+    .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0; }
+    .stat-cell { background: #f1f5f9; border-radius: 10px; padding: 8px; font-size: 12px; color: #475569; }
+    .stat-cell b { display: block; font-size: 18px; color: #0f172a; margin-top: 2px; }
+
+    /* 可点击切换 3D / AI 模型选择器 */
+    .model-section-title { font-size: 12px; font-weight: 800; color: #64748b; text-align: left; margin: 12px 0 8px; letter-spacing: 0.5px; }
+    .model-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .model-opt {
+      padding: 10px 8px; border-radius: 12px; border: 1.5px solid #cbd5e1;
+      background: #f8fafc; color: #0f172a; font-size: 12.5px; font-weight: 700;
+      cursor: pointer; transition: all 0.16s ease; text-align: center;
+    }
+    .model-opt:hover { border-color: #38bdf8; background: #eff6ff; transform: translateY(-1px); }
+    .model-opt.selected {
+      background: linear-gradient(135deg, #0ea5e9, #8b5cf6);
+      color: #fff; border-color: transparent;
+      box-shadow: 0 6px 18px rgba(14, 165, 233, 0.35);
+    }
+    .ai-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .ai-pill {
+      padding: 5px 10px; border-radius: 999px; border: 1px solid #cbd5e1;
+      background: #f1f5f9; color: #334155; font-size: 11.5px; font-weight: 700;
+      cursor: pointer; transition: all 0.14s ease;
+    }
+    .ai-pill:hover { border-color: #6366f1; color: #4338ca; }
+    .ai-pill.selected { background: linear-gradient(135deg, #0284c7, #7c3aed); color: #fff; border-color: transparent; }
+    .form-field { text-align: left; margin-bottom: 10px; }
+    .form-field label { display: block; font-size: 12px; color: #475569; margin-bottom: 4px; font-weight: 600; }
+    .form-field input { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid #cbd5e1; font-family: Consolas, monospace; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas3d"></canvas>
+  <div id="elemAuraOverlay"></div>
+  <div id="shadowVignette"></div>
+  <div id="hurtFlash"></div>
+  <div id="floatLayer"></div>
+  <div id="physBanner">🔊【真言·声波狮吼】声浪 920！</div>
+
+  <!-- 路演导演快捷控制台（点右上角 🎪 路演演示 展开） -->
+  <div id="demoDock">
+    <div class="dock-title">🎪 路演导演一键控场（随时展示给评委）</div>
+    <button class="chip" onclick="demoTeleportBoss()">🚀 瞬移北岸开 BOSS 战</button>
+    <button class="chip" onclick="demoTriggerLaser()">☀️ 召唤激光（测捂光敏隐身）</button>
+    <button class="chip" onclick="demoTriggerShield()">💥 召唤护盾（测拍桌碎盾）</button>
+    <button class="chip" onclick="demoTriggerBullets()">🔊 召唤弹幕（测大喊清屏）</button>
+    <button class="chip" onclick="demoFullEnergy()">🌟 满能量（测 Wio C 必杀）</button>
+    <button class="chip primary" onclick="switchLevel(2)">🌊 传送第2关：深海亚特兰蒂斯</button>
+    <button class="chip" onclick="switchLevel(1)">🌇 返回第1关：夕阳海岛</button>
+  </div>
+
+  <!-- 顶部 HUD -->
+  <div class="hud-top">
+    <div class="glass-card quest-card">
+      <div class="quest-head">
+        <span>🧭 主线冒险进度</span>
+        <span id="stageBadge" class="quest-step-badge">第 1 章 / 晨曦小镇</span>
+      </div>
+      <div id="questText" class="quest-desc">沿金色光点前往【红色魔法邮筒】，按 F 或 Grove 按键取信！</div>
+      <div class="crystal-row">
+        <div id="cPill0" class="c-pill">🌑 暗影水晶</div>
+        <div id="cPill1" class="c-pill">🔊 回声水晶</div>
+        <div id="cPill2" class="c-pill">💥 雷鸣水晶</div>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button id="btnWio" class="chip"><span class="dot"></span>🪄 连 Wio 魔杖</button>
+      <button id="btnGrove" class="chip"><span class="dot"></span>🔮 连 Grove 祭坛</button>
+      <button id="btnCam" class="chip">🎥 视角: 3D跟随</button>
+      <button id="btnLevel2" class="chip" style="background:linear-gradient(135deg,#0284c7,#06b6d4);color:#fff;border:none;" onclick="switchLevel(game.level === 1 ? 2 : 1)">🌊 切第2关:深海世界</button>
+      <button id="btnDemo" class="chip">🎪 路演控场</button>
+      <button id="btnModel" class="chip">🎭 换模型</button>
+      <button id="btnAi" class="chip">🤖 AI 配置</button>
+      <button id="btnAudio" class="chip connected">🔊 音效BGM</button>
+      <button id="btnRestart" class="chip primary">▶ 重新冒险</button>
+    </div>
+  </div>
+
+  <!-- 中央剧情与 BOSS 血条 -->
+  <div class="center-stack">
+    <div id="bossBarCard" class="boss-bar-card">
+      <div class="boss-meta">
+        <span>🐱 皇冠小黑猫大魔王 · OMEGA-9 <span id="phaseTxt" style="color:#ea580c;">[PHASE 1]</span></span>
+        <span id="weakBadge" class="weak-badge" style="background:#f97316;">弱点：🔥 烈焰 2.2x</span>
+      </div>
+      <div class="bar-bg"><div id="bossHpFill" class="bar-fill" style="background:linear-gradient(90deg,#ef4444,#f59e0b);"></div></div>
+    </div>
+    <div id="storyBubble" class="story-bubble">✨ 欢迎来到浮空群岛！跟着地上的金色光点，去小镇的红色邮筒看看吧！</div>
+    <div id="crisisToast" class="crisis-toast">⚠️ 灭世光柱蓄力！快捂住光线传感器进入暗影隐身！</div>
+  </div>
+
+  <!-- 交互浮标 -->
+  <div id="interactPrompt" class="interact-prompt">📮 按 [F] 或按下 Grove 实体按键打开红色邮筒！</div>
+
+  <!-- 底部 HUD -->
+  <div class="hud-bottom">
+    <div class="glass-card player-panel">
+      <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:800;margin-bottom:4px;">
+        <span>🛡️ 星辰小法师 HP</span>
+        <span id="playerHpTxt">100 / 100</span>
+      </div>
+      <div class="bar-bg" style="height:8px;margin-bottom:5px;">
+        <div id="playerHpFill" class="bar-fill" style="background:linear-gradient(90deg,#10b981,#06b6d4);"></div>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:#475569;font-weight:700;margin-bottom:3px;">
+        <span>⚡ 终极必杀能量 (Wio C / L)</span>
+        <span id="energyTxt">30%</span>
+      </div>
+      <div class="bar-bg" style="height:5px;">
+        <div id="energyFill" class="bar-fill" style="width:30%;background:linear-gradient(90deg,#0ea5e9,#a855f7);"></div>
+      </div>
+
+      <div class="elem-row">
+        <div id="eBtn0" class="elem-btn e0 active" onclick="setElement(0)">🔥 烈焰</div>
+        <div id="eBtn1" class="elem-btn e1" onclick="setElement(1)">❄️ 寒冰</div>
+        <div id="eBtn2" class="elem-btn e2" onclick="setElement(2)">⚡ 雷霆</div>
+      </div>
+
+      <div class="mini-sensors">
+        <div class="mini-s-item">
+          <div class="mini-s-head"><span>☀️ 光敏隐身</span><b id="vLight">600</b></div>
+          <div class="mini-track"><div id="bLight" class="mini-fill" style="background:#f59e0b;width:75%;"></div></div>
+        </div>
+        <div class="mini-s-item">
+          <div class="mini-s-head"><span>🔊 声波狮吼</span><b id="vSound">0</b></div>
+          <div class="mini-track"><div id="bSound" class="mini-fill" style="background:#06b6d4;"></div></div>
+        </div>
+        <div class="mini-s-item">
+          <div class="mini-s-head"><span>💥 拍桌震荡</span><b id="vShake">0</b></div>
+          <div class="mini-track"><div id="bShake" class="mini-fill" style="background:#ef4444;"></div></div>
+        </div>
+        <div class="mini-s-item">
+          <div class="mini-s-head"><span>🪄 挥杖施法</span><b id="vSwing">0</b></div>
+          <div class="mini-track"><div id="bSwing" class="mini-fill" style="background:#a855f7;"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="right-bottom">
+      <div class="minimap-wrap"><canvas id="minimapCanvas" width="148" height="148"></canvas></div>
+      <div class="key-hints">
+        <div id="hwTagMove" class="hint-tag"><kbd>WASD / 摇杆</kbd> 跑图</div>
+        <div id="hwTagSwing" class="hint-tag"><kbd>左键 / Space</kbd> 施法</div>
+        <div id="hwTagElem" class="hint-tag"><kbd>1-3 / Tab</kbd> 切火冰雷</div>
+        <div id="hwTagDash" class="hint-tag"><kbd>右键 / J</kbd> 720°翻滚</div>
+        <div id="hwTagUlt" class="hint-tag"><kbd>L / X</kbd> 星陨大招</div>
+        <div id="hwTagRot" class="hint-tag"><kbd>拖拽 / 滚轮</kbd> 360°视角</div>
+        <div id="hwTagBtn" class="hint-tag"><kbd>F</kbd> 取信/引爆</div>
+        <div id="hwTagLight" class="hint-tag"><kbd>按住 Shift</kbd> 暗影隐身</div>
+        <div id="hwTagSound" class="hint-tag"><kbd>E</kbd> 声波清屏</div>
+        <div id="hwTagSlam" class="hint-tag"><kbd>Q</kbd> 地裂/漩涡</div>
+        <div id="hwTagAir" class="hint-tag"><kbd>R</kbd> 紫晶恶魔翼</div>
+        <div id="hwTagHum" class="hint-tag"><kbd>T</kbd> 魔力沸腾</div>
+        <div id="hwTagCombo" class="hint-tag"><kbd>C</kbd> 合体共鸣</div>
+        <div id="hwTagLevel" class="hint-tag"><kbd>G / V</kbd> 切关/视角</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 欢迎弹窗 -->
+  <div id="startModal" class="modal-overlay">
+    <div class="modal-card">
+      <h1>🌟 星辰小法师 3D：浮空群岛大冒险</h1>
+      <p style="color:#475569;font-size:14px;line-height:1.7;margin:10px 0 18px;">
+        <b>跑图探索 × 物理传感解谜 × 元素打怪 × 最终 AI 魔神决战！</b><br/>
+        ① 沿金色路标去<b>晨曦小镇红色邮筒</b>取信<br/>
+        ② 跨过云海石桥进入<b>微风群岛</b>，挥魔杖清史莱姆 + 用光敏/声音/拍桌解封 3 颗星辰水晶<br/>
+        ③ 点亮彩虹星桥登上<b>天空圣殿</b>，击败紫金星辰小魔龙王 OMEGA-9！
+      </p>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:14px;">
+        <button id="modalBtnWio" class="chip" style="padding:9px 16px;font-size:13px;" onclick="connectSerial('wio')"><span class="dot"></span>🪄 连接 Wio 魔杖 (COM7)</button>
+        <button id="modalBtnGrove" class="chip" style="padding:9px 16px;font-size:13px;" onclick="connectSerial('grove')"><span class="dot"></span>🔮 连接 Grove 祭坛 (COM9)</button>
+      </div>
+      <button class="chip primary" style="padding:12px 30px;font-size:15px;" onclick="startGame()">🚀 开始 3D 冒险</button>
+    </div>
+  </div>
+
+  <!-- 通关战报弹窗 -->
+  <div id="reportModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <h1 id="repTitleTop">🏆 冒险通关！浮空群岛重归和平！</h1>
+      <div id="repRank" class="rank-big">S+</div>
+      <div id="repBadge" style="font-size:18px;font-weight:800;color:#0284c7;margin-bottom:8px;">星辰大魔导师</div>
+      <p id="repComment" style="font-size:14px;line-height:1.65;color:#334155;background:#f1f5f9;padding:12px;border-radius:12px;">AI 裁判正在汇总你的冒险数据...</p>
+      <div id="repGrid" class="stats-grid"></div>
+      <div style="display:flex;gap:10px;justify-content:center;margin-top:8px;flex-wrap:wrap;">
+        <button id="btnNextLevel" class="chip primary" style="padding:10px 24px;font-size:14px;background:linear-gradient(135deg,#0284c7,#06b6d4);" onclick="switchLevel(2)">🌊 前往第2关：深海亚特兰蒂斯（黑猫BOSS）</button>
+        <button class="chip primary" style="padding:10px 24px;font-size:14px;" onclick="startGame()">🔁 再战本关</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 可点击切换 3D 角色与 BOSS 模型弹窗 -->
+  <div id="modelModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <h1>🎭 自由切换 3D 模型 &amp; AI 模型</h1>
+      <p style="font-size:12px;color:#64748b;margin:0 0 10px;">点击即可实时热切换主角外观、深海 BOSS 与 AI 对话引擎模型！</p>
+
+      <div class="model-section-title">🧙‍♂️ 主角 3D 模型（点击即时变身）</div>
+      <div class="model-grid" id="playerModelGrid">
+        <button class="model-opt selected" data-model="./models/mage.glb" onclick="selectPlayerModel(this, './models/mage.glb', '星辰小法师')">🧙‍♂️ 星辰小法师</button>
+        <button class="model-opt" data-model="./models/cat_boss.glb" onclick="selectPlayerModel(this, './models/cat_boss.glb', '皇冠小黑猫')">🐱 皇冠小黑猫</button>
+        <button class="model-opt" data-model="./models/boss.glb" onclick="selectPlayerModel(this, './models/boss.glb', '紫金星辰魔龙')">🐉 星辰魔龙</button>
+      </div>
+
+      <div class="model-section-title">👑 BOSS 3D 模型（点击即时替换对手）</div>
+      <div class="model-grid" id="bossModelGrid">
+        <button class="model-opt" data-model="./models/cat_boss.glb" onclick="selectBossModel(this, './models/cat_boss.glb', '皇冠小黑猫大魔王')">👑 皇冠小黑猫</button>
+        <button class="model-opt selected" data-model="./models/boss.glb" onclick="selectBossModel(this, './models/boss.glb', '紫金星辰魔龙')">🐉 紫金星辰魔龙</button>
+        <button class="model-opt" data-model="./models/mage.glb" onclick="selectBossModel(this, './models/mage.glb', '镜像星辰法师')">🧙‍♂️ 镜像法师</button>
+      </div>
+
+      <div class="model-section-title">🤖 对话 AI 模型快捷切换（点击即选中）</div>
+      <div class="ai-presets" id="modelModalAiList"></div>
+
+      <div style="display:flex;gap:10px;justify-content:center;margin-top:16px;">
+        <button class="chip primary" style="padding:8px 24px;" onclick="document.getElementById('modelModal').classList.add('hidden')">✅ 完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI 设置弹窗 -->
+  <div id="aiModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <h1>🤖 AI 导演引擎配置</h1>
+      <p style="font-size:12px;color:#64748b;margin:0 0 10px;">点击选择模型或填入 OpenAI 兼容 API；留空 API Key 则使用零延迟离线 AI 引擎。</p>
+      <div class="model-section-title" style="margin-top:4px;">⚡ 点击切换预设模型：<span id="aiSelectedBadge" style="color:#0284c7;"></span></div>
+      <div class="ai-presets" id="aiModalPresets"></div>
+      <div class="form-field"><label>Base URL</label><input id="cfgUrl" placeholder="https://api.deepseek.com/v1" /></div>
+      <div class="form-field"><label>API Key（可留空）</label><input id="cfgKey" type="password" placeholder="sk-..." /></div>
+      <div class="form-field"><label>Model</label><input id="cfgModel" placeholder="deepseek-chat" /></div>
+      <div style="display:flex;gap:10px;justify-content:center;margin-top:16px;">
+        <button class="chip primary" style="padding:8px 20px;" onclick="saveAiCfg()">💾 保存</button>
+        <button class="chip" style="padding:8px 18px;" onclick="document.getElementById('aiModal').classList.add('hidden')">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./three.min.js"></script>
+  <script src="./GLTFLoader.js"></script>
+  <script>
+    // =========================================================================
+    // 1. 全局配置与音频系统
+    // =========================================================================
+    const ELEMENTS = [
+      { id: 0, name: '烈焰', en: 'FIRE',    hex: 0xf97316, css: '#f97316', icon: '🔥' },
+      { id: 1, name: '寒冰', en: 'ICE',     hex: 0x06b6d4, css: '#06b6d4', icon: '❄️' },
+      { id: 2, name: '雷霆', en: 'THUNDER', hex: 0xa855f7, css: '#a855f7', icon: '⚡' },
+    ];
+
+    let audioEnabled = true;
+    let firstPerson = false;
+    let aiConfig = JSON.parse(localStorage.getItem('cyber_mage_ai_cfg') || '{"baseUrl":"https://api.deepseek.com/v1","apiKey":"","model":"deepseek-chat"}');
+
+    let audioCtx = null, bgmTimer = null, bgmStep = 0, bgmBus = null, bgmDelay = null, currentBgmTheme = '';
+    function ensureAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        // 音乐厅级柔和空间混响总线（暖色低通 + 立体声梦幻回声，彻底告别干涩电子音）
+        bgmBus = audioCtx.createGain();
+        bgmBus.gain.value = 0.85;
+        const warmLP = audioCtx.createBiquadFilter();
+        warmLP.type = 'lowpass';
+        warmLP.frequency.value = 3400;
+
+        bgmDelay = audioCtx.createDelay(1.0);
+        bgmDelay.delayTime.value = 0.34;
+        const fb = audioCtx.createGain();
+        fb.gain.value = 0.34;
+        const wet = audioCtx.createGain();
+        wet.gain.value = 0.38;
+        const delayLP = audioCtx.createBiquadFilter();
+        delayLP.type = 'lowpass';
+        delayLP.frequency.value = 2100;
+
+        bgmBus.connect(warmLP);
+        warmLP.connect(audioCtx.destination);
+        warmLP.connect(bgmDelay);
+        bgmDelay.connect(delayLP);
+        delayLP.connect(fb);
+        fb.connect(bgmDelay);
+        delayLP.connect(wet);
+        wet.connect(audioCtx.destination);
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    // 🎹 治愈暖色钢琴 / 宫崎骏风电钢音色（双微失谐振荡器 + 柔美衰减）
+    function playWarmPiano(freq, t, dur = 0.72, vol = 0.065) {
+      if (!freq || !bgmBus) return;
+      const o1 = audioCtx.createOscillator();
+      const o2 = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o1.type = 'triangle'; o1.frequency.setValueAtTime(freq, t);
+      o2.type = 'sine';     o2.frequency.setValueAtTime(freq * 2.0015, t);
+      const g2 = audioCtx.createGain(); g2.gain.value = 0.24;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vol, t + 0.018);
+      g.gain.exponentialRampToValueAtTime(vol * 0.35, t + dur * 0.45);
+      g.gain.exponentialRampToValueAtTime(0.0006, t + dur);
+      o1.connect(g); o2.connect(g2); g2.connect(g); g.connect(bgmBus);
+      o1.start(t); o2.start(t);
+      o1.stop(t + dur + 0.05); o2.stop(t + dur + 0.05);
+    }
+
+    // 兼容音效调用（防 playMusicBoxNote 未定义报错）
+    function playMusicBoxNote(freq, startTime, dur = 0.55, vol = 0.055) {
+      playWarmPiano(freq, startTime, dur, vol);
+    }
+
+    // 🎻 丝滑温暖弦乐 / 深海氛围和弦 Pad（慢起慢落，瞬间撑起电影配乐高级感）
+    function playDreamPad(freqs, t, dur = 2.4, vol = 0.026, wave = 'sine') {
+      if (!bgmBus) return;
+      freqs.forEach((f, idx) => {
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = idx === 0 ? 'triangle' : wave;
+        o.frequency.setValueAtTime(f * (1 + (idx - 1) * 0.0018), t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(vol, t + dur * 0.28);
+        g.gain.linearRampToValueAtTime(vol * 0.85, t + dur * 0.68);
+        g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+        o.connect(g); g.connect(bgmBus);
+        o.start(t); o.stop(t + dur + 0.06);
+      });
+    }
+
+    // 🫧 深海空灵水晶竖琴 / 玻璃风铃音色（剔透梦幻）
+    function playCrystalHarp(freq, t, dur = 1.15, vol = 0.052) {
+      if (!freq || !bgmBus) return;
+      const o1 = audioCtx.createOscillator();
+      const o2 = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o1.type = 'sine'; o1.frequency.setValueAtTime(freq, t);
+      o2.type = 'sine'; o2.frequency.setValueAtTime(freq * 3, t);
+      const g2 = audioCtx.createGain(); g2.gain.value = 0.14;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vol, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + dur);
+      o1.connect(g); o2.connect(g2); g2.connect(g); g.connect(bgmBus);
+      o1.start(t); o2.start(t);
+      o1.stop(t + dur + 0.05); o2.stop(t + dur + 0.05);
+    }
+
+    // 🥁 轻柔动感低音鼓（BOSS 战节奏支撑）
+    function playSoftPulse(t, vol = 0.06) {
+      if (!bgmBus) return;
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(118, t);
+      o.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + 0.16);
+      o.connect(g); g.connect(bgmBus);
+      o.start(t); o.stop(t + 0.18);
+    }
+
+    // 🎼 三大场景专属原创主题配乐库（32 步完整 A+B 乐段，随关卡与 BOSS 战无缝切歌！）
+    const BGM_THEMES = {
+      // 🌇 第1关：《黄金夕阳 · 海畔星光圆舞曲》（宫崎骏 / 久石让治愈风 C 大调）
+      sunset: {
+        stepMs: 310,
+        lead: [
+          659.25, 0, 783.99, 880.00,  783.99, 659.25, 587.33, 523.25,
+          587.33, 0, 659.25, 783.99,  659.25, 0, 523.25, 0,
+          440.00, 523.25, 659.25, 880.00,  783.99, 659.25, 587.33, 659.25,
+          523.25, 587.33, 659.25, 523.25,  392.00, 0, 523.25, 0,
+        ],
+        chords: [
+          [174.61, 220.00, 261.63, 329.63], // Fmaj7
+          [196.00, 246.94, 293.66, 349.23], // G7
+          [164.81, 196.00, 246.94, 293.66], // Em7
+          [220.00, 261.63, 329.63, 392.00], // Am7
+          [146.83, 220.00, 261.63, 349.23], // Dm7
+          [196.00, 246.94, 293.66, 392.00], // G
+          [130.81, 196.00, 246.94, 329.63], // Cmaj7
+          [130.81, 196.00, 261.63, 329.63], // C
+        ],
+      },
+      // 🌊 第2关：《深海亚特兰蒂斯 · 水晶人鱼梦境》（《光·遇》× 德彪西空灵海底风）
+      ocean: {
+        stepMs: 360,
+        lead: [
+          587.33, 0, 739.99, 880.00,  1108.73, 0, 880.00, 739.99,
+          659.25, 0, 739.99, 880.00,  739.99, 0, 587.33, 0,
+          493.88, 587.33, 739.99, 987.77,  880.00, 0, 739.99, 659.25,
+          587.33, 0, 659.25, 739.99,  880.00, 0, 587.33, 0,
+        ],
+        chords: [
+          [146.83, 220.00, 293.66, 369.99], // Dmaj7
+          [164.81, 246.94, 329.63, 415.30], // E/D Lydian 光感
+          [123.47, 185.00, 246.94, 293.66], // Bm7
+          [146.83, 220.00, 277.18, 369.99], // Dmaj7
+          [196.00, 246.94, 293.66, 369.99], // Gmaj7
+          [185.00, 220.00, 277.18, 329.63], // F#m7
+          [164.81, 196.00, 246.94, 293.66], // Em7
+          [146.83, 220.00, 293.66, 369.99], // Dmaj7
+        ],
+      },
+      // 👑 BOSS 战：《皇冠小黑猫 · 奇幻圆舞交响》（俏皮又燃的任天堂风小调圆舞曲）
+      boss: {
+        stepMs: 215,
+        lead: [
+          440.00, 523.25, 659.25, 880.00,  783.99, 659.25, 587.33, 659.25,
+          523.25, 587.33, 659.25, 783.99,  659.25, 0, 493.88, 0,
+          440.00, 523.25, 659.25, 987.77,  880.00, 783.99, 659.25, 783.99,
+          880.00, 1046.50, 987.77, 880.00,  659.25, 0, 880.00, 0,
+        ],
+        chords: [
+          [110.00, 164.81, 220.00, 261.63], // Am
+          [174.61, 220.00, 261.63, 329.63], // Fmaj7
+          [130.81, 196.00, 261.63, 329.63], // C
+          [164.81, 207.65, 246.94, 329.63], // E7
+          [110.00, 164.81, 220.00, 261.63], // Am
+          [146.83, 220.00, 261.63, 349.23], // Dm7
+          [196.00, 246.94, 293.66, 392.00], // G
+          [164.81, 207.65, 246.94, 329.63], // E7
+        ],
+      },
+    };
+
+    function getDesiredBgmTheme() {
+      if (game && game.boss && game.boss.active) return 'boss';
+      if (typeof currentLevel !== 'undefined' && currentLevel === 2) return 'ocean';
+      return 'sunset';
+    }
+
+    function scheduleBgmTick() {
+      const themeKey = getDesiredBgmTheme();
+      if (themeKey !== currentBgmTheme) {
+        currentBgmTheme = themeKey;
+        bgmStep = 0;
+        if (bgmDelay) bgmDelay.delayTime.value = themeKey === 'ocean' ? 0.48 : (themeKey === 'boss' ? 0.24 : 0.34);
+      }
+      const theme = BGM_THEMES[themeKey];
+
+      if (audioEnabled && game.running) {
+        ensureAudio();
+        const now = audioCtx.currentTime;
+        const step = bgmStep % 32;
+        const chordIdx = Math.floor(step / 4) % theme.chords.length;
+        const chord = theme.chords[chordIdx];
+        const note = theme.lead[step];
+
+        // 每小节第 1 拍铺上丝滑温暖弦乐/氛围 Pad
+        if (step % 4 === 0) {
+          playDreamPad(chord, now, (theme.stepMs * 4) / 1000 * 1.15, themeKey === 'ocean' ? 0.028 : 0.022);
+        }
+
+        // 精致分解和弦伴奏（第1关治愈钢琴分解 / 第2关空灵水滴竖琴 / BOSS战动感拨弦）
+        const arpNote = chord[step % chord.length] * (themeKey === 'ocean' ? 2 : 1);
+        if (themeKey === 'ocean') {
+          playCrystalHarp(arpNote, now, 1.35, 0.030);
+          if (note) playCrystalHarp(note, now, 1.45, 0.056);
+        } else if (themeKey === 'boss') {
+          if (step % 2 === 0) playSoftPulse(now, 0.055);
+          playWarmPiano(chord[0] * (step % 2 === 0 ? 1 : 2), now, 0.28, 0.042);
+          if (note) playWarmPiano(note, now, 0.42, 0.062);
+        } else {
+          // 🌇 黄金夕阳海岛：宫崎骏风暖色钢琴 + 柔和上行分解和弦
+          playWarmPiano(arpNote, now, 0.75, 0.028);
+          if (note) playWarmPiano(note, now, 0.95, 0.060);
+        }
+        bgmStep++;
+      }
+
+      bgmTimer = setTimeout(scheduleBgmTick, theme.stepMs);
+    }
+
+    function startBgm() {
+      if (bgmTimer) clearTimeout(bgmTimer);
+      currentBgmTheme = '';
+      bgmStep = 0;
+      scheduleBgmTick();
+    }
+
+    function playSfx(type, elem = 0) {
+      if (!audioEnabled) return;
+      ensureAudio();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.connect(g); g.connect(audioCtx.destination);
+
+      if (type === 'cast') {
+        osc.type = 'triangle';
+        const base = 460 + elem * 180;
+        osc.frequency.setValueAtTime(base, now);
+        osc.frequency.exponentialRampToValueAtTime(base * 2.0, now + 0.12);
+        g.gain.setValueAtTime(0.09, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.start(now); osc.stop(now + 0.15);
+      } else if (type === 'pickup') {
+        playMusicBoxNote(523.25, now, 0.35, 0.09);
+        playMusicBoxNote(659.25, now + 0.08, 0.35, 0.09);
+        playMusicBoxNote(783.99, now + 0.16, 0.4, 0.09);
+        playMusicBoxNote(1046.5, now + 0.24, 0.55, 0.11);
+      } else if (type === 'sonic') {
+        // 🕊️ 《光·遇》经典空灵大叫共鸣音效（清澈双泛音水晶鸣叫！）
+        playMusicBoxNote(587.33, now, 0.75, 0.14, 'sine');
+        playMusicBoxNote(880.00, now + 0.03, 0.85, 0.11, 'sine');
+        playMusicBoxNote(1174.66, now + 0.06, 0.95, 0.08, 'triangle');
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(293.66, now);
+        osc.frequency.exponentialRampToValueAtTime(587.33, now + 0.28);
+        g.gain.setValueAtTime(0.12, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+        osc.start(now); osc.stop(now + 0.56);
+      } else if (type === 'shieldBreak' || type === 'ult') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.linearRampToValueAtTime(880, now + 0.38);
+        g.gain.setValueAtTime(0.18, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+        osc.start(now); osc.stop(now + 0.46);
+      } else if (type === 'hurt') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(75, now + 0.18);
+        g.gain.setValueAtTime(0.18, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.start(now); osc.stop(now + 0.21);
+      }
+    }
+
+    // 自动挑选最好听的甜美中文语音（微软晓晓 / 瑶瑶 / Google 普通话）
+    let bestZhVoice = null;
+    function pickSweetVoice() {
+      if (!('speechSynthesis' in window)) return;
+      const voices = window.speechSynthesis.getVoices() || [];
+      const zhList = voices.filter(v => /zh|cmn/i.test(v.lang));
+      bestZhVoice =
+        zhList.find(v => /Xiaoxiao|Xiaoyi|Yaoyao|Huihui|Google/i.test(v.name)) ||
+        zhList[0] || null;
+    }
+    if ('speechSynthesis' in window) {
+      pickSweetVoice();
+      window.speechSynthesis.onvoiceschanged = pickSweetVoice;
+    }
+
+    function speakStory(text, prefix = '✨ 星辰向导') {
+      document.getElementById('storyBubble').textContent = `${prefix}：${text}`;
+      if (!audioEnabled || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'zh-CN';
+        if (bestZhVoice) u.voice = bestZhVoice;
+        const isBoss = prefix.includes('OMEGA') || prefix.includes('大魔王');
+        u.rate = isBoss ? 1.08 : 1.02;
+        u.pitch = isBoss ? 1.02 : 1.18;
+        u.volume = 0.92;
+        window.speechSynthesis.speak(u);
+      } catch {}
+    }
+
+    // =========================================================================
+    // 2. 构建 3 大无缝连通奇幻浮空群岛世界（Three.js）
+    //    岛 1（南）：晨曦小镇中心 (0, 0, 36), 半径 14
+    //    桥 1（南->中）：宽 5.6, z: 22 -> 12
+    //    岛 2（中）：微风水晶群岛 (0, 0, 0), 半径 16（6只史莱姆 + 3座硬件解谜石碑）
+    //    桥 2（中->北）：彩虹星光桥，集齐 3 水晶后升起！z: -15 -> -28
+    //    岛 3（北）：天空圣殿 BOSS 场 (0, 0, -44), 半径 17
+    // =========================================================================
+    const canvas3d = document.getElementById('canvas3d');
+    const renderer = new THREE.WebGLRenderer({ canvas: canvas3d, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.02;
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0xd8b4a6, 0.0046); // 温柔黄金夕阳暮光雾
+
+    const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 360);
+    const texLoader = new THREE.TextureLoader();
+
+    // 360° AI 手绘天空穹顶（第 1 关：黄金夕阳天空）
+    const skyTex = texLoader.load('./textures/skybox.jpg');
+    skyTex.encoding = THREE.sRGBEncoding;
+    const skyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(210, 48, 32),
+      new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
+    );
+    scene.add(skyDome);
+
+    // 第 2 关专属：🌊 梦幻深海亚特兰蒂斯水下穹顶（顶部透出粼粼海面阳光，底部深邃幽蓝！）
+    function makeAuroraSkyTex() {
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+      const g = c.getContext('2d');
+      const gr = g.createLinearGradient(0, 0, 0, 512);
+      gr.addColorStop(0, '#67e8f9');
+      gr.addColorStop(0.22, '#0284c7');
+      gr.addColorStop(0.6, '#0c4a6e');
+      gr.addColorStop(1, '#082f49');
+      g.fillStyle = gr; g.fillRect(0, 0, 1024, 512);
+      // 透过海面倾泻而下的丁达尔阳光水柱
+      for (let k = 0; k < 12; k++) {
+        const x = k * 90 + 20;
+        const rg = g.createLinearGradient(x, 0, x + 55, 360);
+        rg.addColorStop(0, 'rgba(186, 230, 253, 0.42)');
+        rg.addColorStop(1, 'rgba(186, 230, 253, 0)');
+        g.fillStyle = rg;
+        g.beginPath();
+        g.moveTo(x, 0); g.lineTo(x + 36, 0); g.lineTo(x + 115, 380); g.lineTo(x + 42, 380);
+        g.closePath(); g.fill();
+      }
+      // 漫天水下发光浮游微光粒子
+      for (let i = 0; i < 320; i++) {
+        g.fillStyle = `rgba(165, 243, 252, ${0.25 + Math.random() * 0.65})`;
+        g.beginPath(); g.arc(Math.random() * 1024, Math.random() * 480, 1 + Math.random() * 2.5, 0, Math.PI * 2); g.fill();
+      }
+      const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+    }
+    const candySkyDome = new THREE.Mesh(
+      new THREE.SphereGeometry(208, 48, 32),
+      new THREE.MeshBasicMaterial({ map: makeAuroraSkyTex(), side: THREE.BackSide, fog: false })
+    );
+    candySkyDome.visible = false;
+    scene.add(candySkyDome);
+
+    // 第 1 关专属建筑与环境容器（切到第 2 关时彻底隐藏，实现两个完全不同的世界！）
+    const level1TownGroup = new THREE.Group();
+    scene.add(level1TownGroup);
+
+    // 🌇 宫崎骏黄金夕阳电影光影：低角度橙金侧光 + 薰衣草紫黄昏阴影！
+    scene.add(new THREE.HemisphereLight(0xc4b5fd, 0x5b4668, 0.72));
+    const sunLight = new THREE.DirectionalLight(0xffb870, 1.48);
+    sunLight.position.set(48, 22, 16); // 低角度斜阳，拉出绝美紫色长斜影！
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.camera.near = 2;
+    sunLight.shadow.camera.far = 170;
+    sunLight.shadow.camera.left = -62;
+    sunLight.shadow.camera.right = 62;
+    sunLight.shadow.camera.top = 65;
+    sunLight.shadow.camera.bottom = -65;
+    sunLight.shadow.bias = -0.0004;
+    scene.add(sunLight);
+
+    const playerLight = new THREE.PointLight(0xf97316, 2.8, 16);
+    scene.add(playerLight);
+
+    const floorTex = texLoader.load('./textures/stone_floor.jpg');
+    floorTex.encoding = THREE.sRGBEncoding;
+    floorTex.wrapS = floorTex.wrapT = THREE.RepeatWrapping;
+    floorTex.repeat.set(3, 3);
+
+    // 程序化皮克斯真实感纹理：手绘翡翠青草地 + 动态波光海面
+    function makeGrassTex() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const g = c.getContext('2d');
+      g.fillStyle = '#4ea854';
+      g.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 3200; i++) {
+        const x = Math.random() * 512, y = Math.random() * 512;
+        g.fillStyle = ['#3f9142', '#5cb85c', '#6cc866', '#469e4b'][i % 4];
+        g.fillRect(x, y, 2 + Math.random() * 3, 5 + Math.random() * 7);
+      }
+      for (let i = 0; i < 90; i++) {
+        g.fillStyle = ['#fef08a', '#fbcfe8', '#ffffff'][i % 3];
+        g.beginPath(); g.arc(Math.random() * 512, Math.random() * 512, 2.2, 0, Math.PI * 2); g.fill();
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.encoding = THREE.sRGBEncoding;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(8, 8);
+      return t;
+    }
+
+    function makeWaterTex() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const g = c.getContext('2d');
+      const grad = g.createLinearGradient(0, 0, 512, 512);
+      grad.addColorStop(0, '#0284c7'); grad.addColorStop(0.5, '#0ea5e9'); grad.addColorStop(1, '#0369a1');
+      g.fillStyle = grad; g.fillRect(0, 0, 512, 512);
+      g.strokeStyle = 'rgba(224, 242, 254, 0.32)';
+      g.lineWidth = 3;
+      for (let i = 0; i < 70; i++) {
+        const x = Math.random() * 512, y = Math.random() * 512, w = 24 + Math.random() * 44;
+        g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + w / 2, y - 6, x + w, y); g.stroke();
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.encoding = THREE.sRGBEncoding;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(14, 14);
+      return t;
+    }
+
+    const stoneMat = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.72, metalness: 0.06 });
+    const grassMat = new THREE.MeshStandardMaterial({ map: makeGrassTex(), roughness: 0.88, metalness: 0.02 });
+    const waterTex = makeWaterTex();
+    const railMat  = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4, metalness: 0.18 });
+    const woodMat  = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.75 });
+    const goldMat  = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.25, metalness: 0.8 });
+
+    // =========================================================================
+    // 2.5 构建超大完整「星辰海畔自由大岛」(半径 56m + 无边海面 + 环岛海景栅栏 + 童话风车小镇)
+    // =========================================================================
+    function createTree(x, z, scale = 1.0, hue = 0) {
+      const g = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * scale, 0.45 * scale, 3.2 * scale, 8), woodMat);
+      trunk.position.y = 1.6 * scale; trunk.castShadow = true; g.add(trunk);
+      const palettes = [
+        [0xc084fc, 0xa855f7, 0xe879f9],
+        [0xf472b6, 0xfb7185, 0xfbcfe8],
+        [0x34d399, 0x10b981, 0x6ee7b7],
+      ];
+      const pal = palettes[hue % palettes.length];
+      [[0, 3.8, 0, 1.9], [-1.1, 3.2, 0.7, 1.3], [1.2, 3.3, -0.5, 1.35]].forEach(([ox, oy, oz, r], i) => {
+        const leaf = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(r * scale, 1),
+          new THREE.MeshStandardMaterial({ color: pal[i], roughness: 0.75, flatShading: true })
+        );
+        leaf.position.set(ox * scale, oy * scale, oz * scale); leaf.castShadow = true; g.add(leaf);
+      });
+      g.position.set(x, 0, z);
+      level1TownGroup.add(g);
+    }
+
+    // 欧式弯钩暖光提灯路灯（带真实柔和发光光晕，还原电影级海滨长街！）
+    function makeWarmGlowTex() {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+      const g = c.getContext('2d');
+      const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+      gr.addColorStop(0, 'rgba(255,244,214,0.95)');
+      gr.addColorStop(0.35, 'rgba(255,180,84,0.55)');
+      gr.addColorStop(1, 'rgba(255,140,40,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+      return new THREE.CanvasTexture(c);
+    }
+    const warmLampGlowTex = makeWarmGlowTex();
+
+    function makeWarmWindowTex() {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+      const g = c.getContext('2d');
+      const gr = g.createRadialGradient(64, 64, 8, 64, 64, 80);
+      gr.addColorStop(0, '#fff7cc'); gr.addColorStop(0.55, '#fb923c'); gr.addColorStop(1, '#9a3412');
+      g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+      g.strokeStyle = '#5c2d16'; g.lineWidth = 10;
+      g.strokeRect(4, 4, 120, 120);
+      g.lineWidth = 6;
+      g.beginPath(); g.moveTo(64, 0); g.lineTo(64, 128); g.moveTo(0, 64); g.lineTo(128, 64); g.stroke();
+      const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+    }
+    const warmWindowTex = makeWarmWindowTex();
+
+    function makeAwningTex() {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 64;
+      const g = c.getContext('2d');
+      for (let i = 0; i < 8; i++) {
+        g.fillStyle = i % 2 === 0 ? '#ef4444' : '#fff7ed';
+        g.fillRect(i * 16, 0, 16, 64);
+      }
+      const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+    }
+    const awningTex = makeAwningTex();
+
+    function createLantern(x, z) {
+      const g = new THREE.Group();
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 0.4, 10), railMat);
+      base.position.y = 0.2; g.add(base);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 4.1, 8), new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.75, roughness: 0.3 }));
+      pole.position.y = 2.2; pole.castShadow = true; g.add(pole);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.08, 0.08), new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.75 }));
+      arm.position.set(0.3, 4.2, 0); g.add(arm);
+      const lamp = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.18, 0.62, 6),
+        new THREE.MeshBasicMaterial({ color: 0xfff3c4 })
+      );
+      lamp.position.set(0.58, 3.85, 0); g.add(lamp);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.26, 6), goldMat);
+      cap.position.set(0.58, 4.28, 0); g.add(cap);
+      // 柔和温暖光晕精灵（像电影里的路灯辉光！）
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: warmLampGlowTex, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      halo.scale.set(3.2, 3.2, 1); halo.position.set(0.58, 3.85, 0); g.add(halo);
+      g.position.set(x, 0, z);
+      level1TownGroup.add(g);
+    }
+
+    const ISLAND_R = 56;
+
+    // 无边波光蔚蓝海面（带真实流动海浪反光纹理！）
+    const oceanMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(280, 64),
+      new THREE.MeshStandardMaterial({ map: waterTex, roughness: 0.22, metalness: 0.28 })
+    );
+    oceanMesh.rotation.x = -Math.PI / 2;
+    oceanMesh.position.y = -1.6;
+    scene.add(oceanMesh);
+
+    // 160 朵 3D 立体彩色小花与阳光金色浮尘（皮克斯《双人成行》微缩真实感！）
+    const flowerColors = [0xfef08a, 0xf472b6, 0xffffff, 0xc084fc, 0xfb923c];
+    for (let i = 0; i < 160; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 10 + Math.random() * (ISLAND_R - 14);
+      const fx = Math.cos(a) * r, fz = Math.sin(a) * r;
+      if (Math.abs(fx) < 5.5 || Math.abs(fz - 2) < 4.5) continue; // 避开石板主路
+      const fg = new THREE.Group();
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.42, 5), new THREE.MeshBasicMaterial({ color: 0x15803d }));
+      stem.position.y = 0.21; fg.add(stem);
+      const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18 + Math.random() * 0.1, 0), new THREE.MeshStandardMaterial({ color: flowerColors[i % flowerColors.length], roughness: 0.6 }));
+      head.position.y = 0.46; fg.add(head);
+      fg.position.set(fx, 0, fz);
+      scene.add(fg);
+    }
+
+    // 空气中漂浮的温暖金色阳光微尘（丁达尔光影氛围）
+    const sunDustCount = 140;
+    const sunDustPos = new Float32Array(sunDustCount * 3);
+    for (let i = 0; i < sunDustCount; i++) {
+      sunDustPos[i * 3]     = (Math.random() - 0.5) * 95;
+      sunDustPos[i * 3 + 1] = 1.0 + Math.random() * 14;
+      sunDustPos[i * 3 + 2] = (Math.random() - 0.5) * 95;
+    }
+    const sunDustGeo = new THREE.BufferGeometry();
+    sunDustGeo.setAttribute('position', new THREE.BufferAttribute(sunDustPos, 3));
+    const sunDust = new THREE.Points(sunDustGeo, new THREE.PointsMaterial({ color: 0xfef9c3, size: 0.35, transparent: true, opacity: 0.78 }));
+    scene.add(sunDust);
+
+    // 沙滩外环 + 绿意盎然超大自由岛本体
+    const beachMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(ISLAND_R + 4.5, ISLAND_R + 7, 1.5, 64),
+      new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.9 })
+    );
+    beachMesh.position.y = -1.15; beachMesh.receiveShadow = true; scene.add(beachMesh);
+
+    const mainIsland = new THREE.Mesh(
+      new THREE.CylinderGeometry(ISLAND_R, ISLAND_R + 1.5, 1.6, 64),
+      grassMat
+    );
+    mainIsland.position.y = -0.8; mainIsland.receiveShadow = true; scene.add(mainIsland);
+
+    // 环岛海景石板大道 + 南北主干道 + 中央星辰大广场 + 北岸圣殿广场（归属第 1 关）
+    const centerPlaza = new THREE.Mesh(new THREE.CylinderGeometry(18, 18, 0.08, 48), stoneMat);
+    centerPlaza.position.set(0, 0.02, 0); centerPlaza.receiveShadow = true; level1TownGroup.add(centerPlaza);
+
+    const northPlaza = new THREE.Mesh(new THREE.CylinderGeometry(17, 17, 0.1, 48), stoneMat);
+    northPlaza.position.set(0, 0.03, -36); northPlaza.receiveShadow = true; level1TownGroup.add(northPlaza);
+
+    const southPlaza = new THREE.Mesh(new THREE.CylinderGeometry(15, 15, 0.08, 48), stoneMat);
+    southPlaza.position.set(0, 0.02, 34); southPlaza.receiveShadow = true; level1TownGroup.add(southPlaza);
+
+    const mainRoad = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.08, 76), stoneMat);
+    mainRoad.position.set(0, 0.02, -1); mainRoad.receiveShadow = true; level1TownGroup.add(mainRoad);
+
+    const crossRoad = new THREE.Mesh(new THREE.BoxGeometry(66, 0.07, 6.5), stoneMat);
+    crossRoad.position.set(0, 0.015, 2); crossRoad.receiveShadow = true; level1TownGroup.add(crossRoad);
+
+    // 环岛海岸精致木石海景护栏 + 暖光海边提灯路灯（归属第 1 关）
+    const fenceCount = 44;
+    for (let i = 0; i < fenceCount; i++) {
+      const a = (Math.PI * 2 / fenceCount) * i;
+      const fx = Math.cos(a) * (ISLAND_R - 1.2);
+      const fz = Math.sin(a) * (ISLAND_R - 1.2);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 1.35, 8), woodMat);
+      post.position.set(fx, 0.65, fz); post.castShadow = true; level1TownGroup.add(post);
+
+      const nextA = (Math.PI * 2 / fenceCount) * (i + 1);
+      const nx = Math.cos(nextA) * (ISLAND_R - 1.2);
+      const nz = Math.sin(nextA) * (ISLAND_R - 1.2);
+      const railLen = Math.hypot(nx - fx, nz - fz);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(railLen, 0.12, 0.12), woodMat);
+      rail.position.set((fx + nx) / 2, 1.05, (fz + nz) / 2);
+      rail.rotation.y = -Math.atan2(nz - fz, nx - fx);
+      level1TownGroup.add(rail);
+
+      if (i % 4 === 0) createLantern(Math.cos(a) * (ISLAND_R - 2.6), Math.sin(a) * (ISLAND_R - 2.6));
+    }
+
+    // 宫崎骏海滨童话小镇建筑群（带发光格子暖窗 + 红白条纹遮阳篷 + 铁艺木门 + 烟囱！）
+    function createCottage(x, z, rotY, roofHex, wallHex = 0xfff5e1) {
+      const h = new THREE.Group();
+      h.position.set(x, 0, z); h.rotation.y = rotY;
+      // 石砌墙基
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.65, 5.2), new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.9 }));
+      plinth.position.y = 0.32; h.add(plinth);
+      // 暖白灰泥墙体
+      const b = new THREE.Mesh(new THREE.BoxGeometry(5.8, 4.2, 5.0), new THREE.MeshStandardMaterial({ color: wallHex, roughness: 0.82 }));
+      b.position.y = 2.6; b.castShadow = true; b.receiveShadow = true; h.add(b);
+      // 红瓦坡屋顶 + 烟囱
+      const r = new THREE.Mesh(new THREE.ConeGeometry(4.9, 3.4, 4), new THREE.MeshStandardMaterial({ color: roofHex, roughness: 0.65 }));
+      r.position.y = 6.3; r.rotation.y = Math.PI / 4; r.castShadow = true; h.add(r);
+      const chim = new THREE.Mesh(new THREE.BoxGeometry(0.75, 2.2, 0.75), new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.85 }));
+      chim.position.set(1.5, 6.6, -0.8); chim.castShadow = true; h.add(chim);
+      // 圆拱铁艺木门
+      const d = new THREE.Mesh(new THREE.BoxGeometry(1.45, 2.4, 0.24), woodMat);
+      d.position.set(-1.35, 1.5, 2.52); h.add(d);
+      // 温暖发光大格子橱窗 + 窗台
+      const winMat = new THREE.MeshStandardMaterial({ map: warmWindowTex, emissive: 0xf97316, emissiveMap: warmWindowTex, emissiveIntensity: 1.35 });
+      const win = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.65, 0.18), winMat);
+      win.position.set(1.15, 2.35, 2.52); h.add(win);
+      // 红白条纹布艺遮阳篷
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.14, 1.15), new THREE.MeshStandardMaterial({ map: awningTex, roughness: 0.85 }));
+      awning.position.set(1.15, 3.35, 2.95); awning.rotation.x = 0.35; awning.castShadow = true; h.add(awning);
+      level1TownGroup.add(h);
+    }
+    // 沿主干道与南岸排布 6 栋错落有致的童话海滨商铺小屋（形成电影感海滨长街！）
+    createCottage(-10.5, 34, 1.35, 0xdc2626);
+    createCottage(-10.5, 23, 1.48, 0xea580c, 0xffedd5);
+    createCottage(-10.5, 12, 1.52, 0x0284c7, 0xf8fafc);
+    createCottage(11.5, 36, -1.25, 0xdc2626, 0xfef3c7);
+    createCottage(11.5, 24, -1.48, 0xa855f7, 0xffedd5);
+    createCottage(-20, 20, 0.85, 0xfb7185);
+
+    // 旋转 3D 童话风车塔（归属第 1 关）
+    const windmillTower = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.4, 11, 10), new THREE.MeshStandardMaterial({ color: 0xfef9c3, roughness: 0.75 }));
+    windmillTower.position.set(22, 5.5, 24); windmillTower.castShadow = true; level1TownGroup.add(windmillTower);
+    const windmillCap = new THREE.Mesh(new THREE.ConeGeometry(2.1, 2.6, 10), new THREE.MeshStandardMaterial({ color: 0xef4444 }));
+    windmillCap.position.set(22, 12.2, 24); level1TownGroup.add(windmillCap);
+    const windmillBlades = new THREE.Group();
+    windmillBlades.position.set(22, 10.2, 25.8);
+    for (let i = 0; i < 4; i++) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.9, 5.2, 0.14), railMat);
+      blade.position.y = 2.6;
+      const arm = new THREE.Group();
+      arm.rotation.z = (Math.PI / 2) * i;
+      arm.add(blade);
+      windmillBlades.add(arm);
+    }
+    level1TownGroup.add(windmillBlades);
+
+    // 大片浪漫樱花林与花丛点缀全岛
+    const treeCoords = [
+      [-18, 30, 1.2, 0], [18, 30, 1.15, 1], [-28, 12, 1.3, 0], [-34, -4, 1.25, 1],
+      [-26, -16, 1.2, 0], [28, 12, 1.2, 2], [35, -2, 1.3, 1], [28, -16, 1.15, 0],
+      [-18, -38, 1.25, 0], [18, -38, 1.25, 1], [-8, 16, 1.0, 2], [8, 16, 1.0, 1],
+    ];
+    treeCoords.forEach(([tx, tz, sc, hu]) => createTree(tx, tz, sc, hu));
+
+    // 小镇路灯
+    createLantern(-5.5, 25); createLantern(5.5, 25);
+    createLantern(-5.5, 12); createLantern(5.5, 12);
+    createLantern(-5.5, -18); createLantern(5.5, -18);
+
+    // 红色魔法邮筒（主线第 1 步目标！）
+    const mailboxGroup = new THREE.Group();
+    mailboxGroup.position.set(6.5, 0, 28);
+    const mbPost = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 1.5, 10), new THREE.MeshStandardMaterial({ color: 0xdc2626 }));
+    mbPost.position.y = 0.75; mbPost.castShadow = true; mailboxGroup.add(mbPost);
+    const mbBox = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.1, 0.75), new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35 }));
+    mbBox.position.y = 1.9; mbBox.castShadow = true; mailboxGroup.add(mbBox);
+    const mbTop = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.47, 0.75, 16), new THREE.MeshStandardMaterial({ color: 0xef4444 }));
+    mbTop.rotation.x = Math.PI / 2; mbTop.position.y = 2.45; mailboxGroup.add(mbTop);
+    const mbBeacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+    mbBeacon.position.y = 3.8; mailboxGroup.add(mbBeacon);
+    scene.add(mailboxGroup);
+
+    // 3 座硬件解谜元素石碑（分布在西樱花林、东海景台、中央广场）
+    const shrines = [
+      { id: 0, name: '暗影石碑', pos: new THREE.Vector3(-24, 0, 2), color: 0xa855f7, hint: '☀️ 用手掌捂住蓝色板子【右上角光敏灯珠】解封暗影水晶！', unlocked: false },
+      { id: 1, name: '回声石碑', pos: new THREE.Vector3(24, 0, 2),  color: 0x06b6d4, hint: '🔊 对着蓝色板子【右上角银色麦克风】大喊或拍手获得回声水晶！', unlocked: false },
+      { id: 2, name: '雷鸣石碑', pos: new THREE.Vector3(0, 0, -10), color: 0xf59e0b, hint: '💥 大力拍一下桌子震动蓝色板子，唤醒雷鸣水晶！', unlocked: false },
+    ];
+    for (const s of shrines) {
+      const g = new THREE.Group();
+      g.position.copy(s.pos);
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.8, 0.5, 6), railMat);
+      base.position.y = 0.25; base.receiveShadow = true; g.add(base);
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.68, 2.5, 6), railMat);
+      pillar.position.y = 1.65; pillar.castShadow = true; g.add(pillar);
+      const gemMat = new THREE.MeshStandardMaterial({ color: s.color, emissive: s.color, emissiveIntensity: 1.5, roughness: 0.15 });
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.8, 0), gemMat);
+      gem.position.y = 3.8; g.add(gem);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.8, 0.09, 8, 32), new THREE.MeshBasicMaterial({ color: s.color }));
+      ring.rotation.x = Math.PI / 2; ring.position.y = 0.15; g.add(ring);
+      scene.add(g);
+      s.gem = gem; s.ring = ring; s.group = g;
+    }
+
+    // 保留 bridge2 引用兼容（改为北岸圣殿入口的发光魔法封印门，集齐 3 水晶自动消散！）
+    const bridge2 = new THREE.Mesh(
+      new THREE.BoxGeometry(10, 0.25, 4),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.9, transparent: true, opacity: 0.45 })
+    );
+    bridge2.position.set(0, 0.08, -20);
+    scene.add(bridge2);
+
+    // 北岸天空圣殿白金石拱门（归属第 1 关）
+    const archGroup = new THREE.Group();
+    archGroup.position.set(0, 0, -50);
+    const aL = new THREE.Mesh(new THREE.BoxGeometry(1.8, 9.5, 1.8), railMat); aL.position.set(-5.8, 4.75, 0); aL.castShadow = true; archGroup.add(aL);
+    const aR = aL.clone(); aR.position.x = 5.8; archGroup.add(aR);
+    const aT = new THREE.Mesh(new THREE.TorusGeometry(5.8, 0.75, 12, 32, Math.PI), railMat); aT.position.set(0, 9.2, 0); archGroup.add(aT);
+    level1TownGroup.add(archGroup);
+
+    // 金色地面指引路标光点
+    const guideDots = [];
+    const dotGeo = new THREE.SphereGeometry(0.32, 12, 12);
+    const dotMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    for (let i = 0; i < 12; i++) {
+      const m = new THREE.Mesh(dotGeo, dotMat);
+      scene.add(m);
+      guideDots.push(m);
+    }
+
+    // 🕊️ 《光·遇》灵魂场景 1：高空成群翱翔的 12 只发光白色光鸟（云野白鸟群！）
+    const skyBirds = [];
+    const birdMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb, side: THREE.DoubleSide });
+    for (let i = 0; i < 12; i++) {
+      const bg = new THREE.Group();
+      const wL = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.45), birdMat);
+      wL.position.x = -0.55; wL.rotation.x = -Math.PI / 2;
+      const wR = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.45), birdMat);
+      wR.position.x = 0.55; wR.rotation.x = -Math.PI / 2;
+      bg.add(wL); bg.add(wR);
+      scene.add(bg);
+      skyBirds.push({
+        group: bg, wL, wR,
+        ang: (Math.PI * 2 / 12) * i,
+        rad: 24 + (i % 4) * 11,
+        y: 16 + (i % 3) * 4.5,
+        spd: 0.22 + (i % 3) * 0.06,
+        phase: i * 0.9,
+      });
+    }
+
+    // ✨ 《光·遇》灵魂场景 2：全岛散落的 5 枚发光金色「光之翼」（收集可延长御风滑翔时间 + 充能！）
+    const wingedLights = [];
+    const wlCoords = [
+      [20, 20], [-20, 26], [-28, -8], [26, -12], [0, 14],
+    ];
+    for (let i = 0; i < wlCoords.length; i++) {
+      const [wx, wz] = wlCoords[i];
+      const wg = new THREE.Group();
+      wg.position.set(wx, 1.5, wz);
+      const core = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.55, 0),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      wg.add(core);
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: warmLampGlowTex, color: 0xfde047, transparent: true, opacity: 0.95,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      halo.scale.set(3.6, 3.6, 1);
+      wg.add(halo);
+      scene.add(wg);
+      wingedLights.push({ group: wg, x: wx, z: wz, collected: false });
+    }
+
+    // =========================================================================
+    // 2.8 第 2 关专属梦幻新世界：🌊「发光深海亚特兰蒂斯」（高度上浮 + 摇晃漩涡！）
+    // =========================================================================
+    function makeCandyGroundTex() {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+      const g = c.getContext('2d');
+      // 细腻水波焦散纹理的海底白沙地板
+      g.fillStyle = '#0e7490'; g.fillRect(0, 0, 512, 512);
+      g.strokeStyle = 'rgba(165, 243, 252, 0.38)'; g.lineWidth = 5;
+      for (let i = 0; i < 65; i++) {
+        const x = Math.random() * 512, y = Math.random() * 512, r = 18 + Math.random() * 44;
+        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
+      }
+      for (let i = 0; i < 200; i++) {
+        g.fillStyle = ['rgba(254,240,138,0.45)', 'rgba(103,232,249,0.55)', 'rgba(255,255,255,0.4)'][i % 3];
+        g.beginPath(); g.arc(Math.random()*512, Math.random()*512, 2 + Math.random()*3.5, 0, Math.PI*2); g.fill();
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(8, 8);
+      return t;
+    }
+
+    function makeCandySeaTex() {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+      const g = c.getContext('2d');
+      const gr = g.createLinearGradient(0, 0, 512, 512);
+      gr.addColorStop(0, '#082f49'); gr.addColorStop(0.5, '#0c4a6e'); gr.addColorStop(1, '#164e63');
+      g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
+      const t = new THREE.CanvasTexture(c);
+      t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 6);
+      return t;
+    }
+
+    const candyGroundTex = makeCandyGroundTex();
+    const candySeaTex = makeCandySeaTex();
+    const normalGrassTex = grassMat.map;
+
+    const level2CandyGroup = new THREE.Group();
+    level2CandyGroup.visible = false;
+    scene.add(level2CandyGroup);
+
+    // 1) 24 簇绚丽发光 3D 深海珊瑚礁 + 摇曳海草森林！
+    const coralColors = [0xf472b6, 0x22d3ee, 0xfb923c, 0xc084fc, 0x34d399, 0xfacc15];
+    for (let i = 0; i < 24; i++) {
+      const a = (Math.PI * 2 / 24) * i + 0.12;
+      const r = 17 + (i % 3) * 11;
+      const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
+      if (Math.abs(cx) < 7 && cz > -25) continue;
+      const cg = new THREE.Group();
+      const col = coralColors[i % coralColors.length];
+      const cMat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.45, roughness: 0.4, flatShading: true });
+      for (let b = 0; b < 3; b++) {
+        const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.55, 3.2 + b * 1.4, 7), cMat);
+        branch.position.set((b - 1) * 0.9, (3.2 + b * 1.4) / 2, (b % 2) * 0.4);
+        branch.rotation.z = (b - 1) * 0.28;
+        branch.castShadow = true;
+        cg.add(branch);
+      }
+      // 旁边种 2 根摇曳海带
+      const kelp = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 6.5, 6), new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x059669, emissiveIntensity: 0.25 }));
+      kelp.position.set(1.4, 3.25, -0.5); cg.add(kelp);
+      cg.position.set(cx, 0, cz);
+      level2CandyGroup.add(cg);
+    }
+
+    // 2) 北岸亚特兰蒂斯发光珍珠圣殿拱门（迎接深海黑猫大魔王！）
+    const donutArch = new THREE.Mesh(
+      new THREE.TorusGeometry(8.2, 0.95, 16, 48, Math.PI),
+      new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x06b6d4, emissiveIntensity: 0.75, roughness: 0.2 })
+    );
+    donutArch.position.set(0, 0.5, -47);
+    level2CandyGroup.add(donutArch);
+    const pearlTop = new THREE.Mesh(new THREE.SphereGeometry(1.6, 24, 24), new THREE.MeshBasicMaterial({ color: 0xfef9c3 }));
+    pearlTop.position.set(0, 9.5, -47);
+    level2CandyGroup.add(pearlTop);
+
+    // 3) 发光海底蓝色星光大道 + 环岛发光珍珠灯柱
+    const rainbowRoad = new THREE.Mesh(
+      new THREE.BoxGeometry(9.0, 0.1, 78),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.45, roughness: 0.25 })
+    );
+    rainbowRoad.position.set(0, 0.04, -4); rainbowRoad.receiveShadow = true;
+    level2CandyGroup.add(rainbowRoad);
+
+    for (let i = 0; i < 20; i++) {
+      const a = (Math.PI * 2 / 20) * i;
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.75, 16, 16), new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x67e8f9 : 0xf472b6 }));
+      orb.position.set(Math.cos(a) * (ISLAND_R - 2.0), 2.4, Math.sin(a) * (ISLAND_R - 2.0));
+      level2CandyGroup.add(orb);
+    }
+
+    // 4) 16 只梦幻发光半透明 3D 深海水母（在空中缓缓上下游动！）
+    const candyBalloons = [];
+    for (let i = 0; i < 16; i++) {
+      const a = (Math.PI * 2 / 16) * i, r = 12 + (i % 4) * 10;
+      const jg = new THREE.Group();
+      const jCol = coralColors[i % coralColors.length];
+      const bell = new THREE.Mesh(
+        new THREE.SphereGeometry(1.1, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.6),
+        new THREE.MeshBasicMaterial({ color: jCol, transparent: true, opacity: 0.78, side: THREE.DoubleSide })
+      );
+      jg.add(bell);
+      for (let tIdx = 0; tIdx < 4; tIdx++) {
+        const tent = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.02, 2.2, 5), new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.65 }));
+        tent.position.set(Math.cos(tIdx * 1.57) * 0.45, -1.1, Math.sin(tIdx * 1.57) * 0.45);
+        jg.add(tent);
+      }
+      jg.position.set(Math.cos(a) * r, 7 + (i % 4) * 3.2, Math.sin(a) * r);
+      level2CandyGroup.add(jg);
+      candyBalloons.push({ mesh: jg, baseY: jg.position.y, phase: i * 0.8 });
+    }
+
+    // 5) 200 颗不断从海底向上升腾的 3D 银色发光气泡！
+    const bubbleCount = 200;
+    const bubblePos = new Float32Array(bubbleCount * 3);
+    for (let i = 0; i < bubbleCount; i++) {
+      bubblePos[i * 3] = (Math.random() - 0.5) * 90;
+      bubblePos[i * 3 + 1] = Math.random() * 24;
+      bubblePos[i * 3 + 2] = (Math.random() - 0.5) * 90;
+    }
+    const bubbleGeo = new THREE.BufferGeometry();
+    bubbleGeo.setAttribute('position', new THREE.BufferAttribute(bubblePos, 3));
+    const seaBubbles = new THREE.Points(bubbleGeo, new THREE.PointsMaterial({ color: 0xe0f2fe, size: 0.55, transparent: true, opacity: 0.8 }));
+    level2CandyGroup.add(seaBubbles);
+
+    // 远处高空漂浮云海
+    const clouds = [];
+    const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, transparent: true, opacity: 0.86 });
+    for (let i = 0; i < 16; i++) {
+      const cg = new THREE.Group();
+      for (let j = 0; j < 4; j++) {
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(3.0 + Math.random() * 2.2, 10, 10), cloudMat);
+        puff.position.set((Math.random()-0.5)*6, (Math.random()-0.5)*1.4, (Math.random()-0.5)*4.0);
+        cg.add(puff);
+      }
+      const a = (Math.PI * 2 / 16) * i, r = 74 + Math.random() * 42;
+      cg.position.set(Math.cos(a) * r, 14 + Math.random() * 18, Math.sin(a) * r);
+      scene.add(cg);
+      clouds.push({ g: cg, a, r, spd: 0.01 + Math.random() * 0.012 });
+    }
+
+    // =========================================================================
+    // 3. 主角 3D 星辰小法师 & 傲娇猫头鹰魔神 BOSS（支持自动热加载 .glb！）
+    // =========================================================================
+    const playerGroup = new THREE.Group();
+    scene.add(playerGroup);
+    const playerModelSlot = new THREE.Group();
+    playerGroup.add(playerModelSlot);
+
+    // 内置可爱 Q 版小法师模型（如放入 public/models/mage.glb 将自动替换）
+    const robeMat = new THREE.MeshStandardMaterial({ color: 0x60a5fa, roughness: 0.5 });
+    const creamMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.6 });
+    const body = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.5, 20), robeMat); body.position.y = 0.85; body.castShadow = true; playerModelSlot.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.55, 24, 24), creamMat); head.position.y = 1.92; head.castShadow = true; playerModelSlot.add(head);
+    const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.04, 0.1, 24), robeMat); hatBrim.position.y = 2.38; hatBrim.castShadow = true; playerModelSlot.add(hatBrim);
+    const hatCone = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.35, 20), robeMat); hatCone.position.set(0, 3.0, 0.12); hatCone.rotation.x = 0.22; hatCone.castShadow = true; playerModelSlot.add(hatCone);
+
+    const wandGroup = new THREE.Group();
+    wandGroup.position.set(1.05, 1.45, -0.35);
+    playerGroup.add(wandGroup);
+    const wandShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.75, 10), goldMat); wandShaft.rotation.x = -0.35; wandGroup.add(wandShaft);
+    const wandCrystalMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 2.0 });
+    const wandCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 0), wandCrystalMat); wandCrystal.position.set(0, 0.95, -0.35); wandGroup.add(wandCrystal);
+
+    // 🌿😈 超高对比度双形态神翼贴图：第1关「翡翠森灵精灵蝶翼」 + 第2关「暗夜紫晶恶魔蝠翼」
+    function makeSkyWingTex(mode = 'elf') {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 280;
+      const g = c.getContext('2d');
+      g.clearRect(0, 0, 512, 280);
+
+      if (mode === 'elf') {
+        // 🌿 翡翠森灵 · 精灵蝴蝶光翼（深墨绿轮廓 + 荧光翠绿/青柠金渐层 + 发光叶脉）
+        g.save();
+        // 上大精灵翅瓣
+        const gTop = g.createLinearGradient(18, 140, 490, 35);
+        gTop.addColorStop(0, '#047857');
+        gTop.addColorStop(0.25, '#10b981');
+        gTop.addColorStop(0.6, '#4ade80');
+        gTop.addColorStop(0.85, '#bef264');
+        gTop.addColorStop(1, '#2dd4bf');
+        g.fillStyle = gTop;
+        g.shadowColor = '#059669';
+        g.shadowBlur = 16;
+        g.beginPath();
+        g.moveTo(18, 148);
+        g.bezierCurveTo(85, 22, 295, 6, 492, 42);
+        g.bezierCurveTo(475, 118, 395, 168, 255, 178);
+        g.bezierCurveTo(155, 184, 70, 172, 18, 148);
+        g.closePath();
+        g.fill();
+        g.lineWidth = 7;
+        g.strokeStyle = '#022c22';
+        g.stroke();
+        g.lineWidth = 3;
+        g.strokeStyle = '#a7f3d0';
+        g.stroke();
+
+        // 下精灵尾翼瓣
+        const gBot = g.createLinearGradient(20, 152, 340, 255);
+        gBot.addColorStop(0, '#065f46');
+        gBot.addColorStop(0.45, '#10b981');
+        gBot.addColorStop(0.85, '#34d399');
+        gBot.addColorStop(1, '#a3e635');
+        g.fillStyle = gBot;
+        g.beginPath();
+        g.moveTo(22, 154);
+        g.bezierCurveTo(115, 165, 255, 178, 332, 222);
+        g.bezierCurveTo(285, 268, 168, 272, 92, 232);
+        g.bezierCurveTo(50, 208, 32, 182, 22, 154);
+        g.closePath();
+        g.fill();
+        g.lineWidth = 6;
+        g.strokeStyle = '#022c22';
+        g.stroke();
+        g.lineWidth = 2.5;
+        g.strokeStyle = '#6ee7b7';
+        g.stroke();
+
+        // 璀璨荧光叶脉纹理
+        const veins = [
+          [24, 148, 210, 62, 468, 48],
+          [24, 148, 235, 96, 442, 102],
+          [24, 148, 220, 134, 385, 148],
+          [24, 154, 165, 198, 295, 224],
+          [24, 154, 128, 214, 196, 246],
+        ];
+        for (const v of veins) {
+          g.strokeStyle = '#064e3b';
+          g.lineWidth = 5.5;
+          g.beginPath(); g.moveTo(v[0], v[1]); g.quadraticCurveTo(v[2], v[3], v[4], v[5]); g.stroke();
+          g.strokeStyle = '#ecfccb';
+          g.lineWidth = 2.2;
+          g.beginPath(); g.moveTo(v[0], v[1]); g.quadraticCurveTo(v[2], v[3], v[4], v[5]); g.stroke();
+        }
+        // 荧光翠金眼斑 + 森灵星尘
+        g.fillStyle = 'rgba(254, 249, 195, 0.9)';
+        g.beginPath(); g.ellipse(385, 76, 30, 16, -0.25, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = '#047857'; g.lineWidth = 4; g.stroke();
+        for (let i = 0; i < 42; i++) {
+          const sx = 45 + Math.random() * 410;
+          const sy = 38 + Math.random() * 200;
+          g.fillStyle = i % 2 === 0 ? '#fef08a' : '#d9f99d';
+          g.beginPath(); g.arc(sx, sy, 2 + Math.random() * 3.2, 0, Math.PI * 2); g.fill();
+        }
+        g.restore();
+      } else {
+        // 😈 绝美哥特奇幻风「暗夜紫晶 · 魅影恶魔大翼」（曜石骨脊 + 紫金尖刺宝石 + 霓虹紫绯红渐层翼膜 + 发光魔纹！）
+        g.save();
+        // 1. 翼膜主体（优雅修长的哥特恶魔蝠翼剪影，带 4 段锐利羽膜弧线）
+        const gMem = g.createLinearGradient(18, 130, 502, 55);
+        gMem.addColorStop(0.0, '#1e0536');
+        gMem.addColorStop(0.22, '#4c1d95');
+        gMem.addColorStop(0.55, '#9333ea');
+        gMem.addColorStop(0.82, '#d946ef');
+        gMem.addColorStop(1.0, '#fb7185');
+        g.fillStyle = gMem;
+        g.shadowColor = '#a855f7';
+        g.shadowBlur = 22;
+        g.beginPath();
+        g.moveTo(18, 154);
+        // 上缘霸气拱形骨脊 + 弯钩翼尖
+        g.bezierCurveTo(92, 42, 188, 14, 272, 26);
+        g.bezierCurveTo(352, 8, 435, 10, 504, 38);
+        // 4 段华丽弧形恶魔翼膜缺口
+        g.quadraticCurveTo(436, 108, 422, 176);
+        g.quadraticCurveTo(352, 126, 306, 224);
+        g.quadraticCurveTo(234, 166, 178, 258);
+        g.quadraticCurveTo(106, 200, 18, 154);
+        g.closePath();
+        g.fill();
+
+        // 2. 翼膜内部梦幻绯红/霓虹紫径向光晕与发光魔纹
+        const innerGlow = g.createRadialGradient(260, 118, 12, 260, 118, 210);
+        innerGlow.addColorStop(0, 'rgba(244, 114, 182, 0.55)');
+        innerGlow.addColorStop(0.55, 'rgba(192, 132, 252, 0.25)');
+        innerGlow.addColorStop(1, 'rgba(30, 5, 54, 0)');
+        g.fillStyle = innerGlow;
+        g.fill();
+
+        // 外缘深邃暗黑描边 + 亮紫晶霓虹内边
+        g.lineWidth = 7.5;
+        g.strokeStyle = '#120224';
+        g.stroke();
+        g.lineWidth = 2.6;
+        g.strokeStyle = '#f5d0fe';
+        g.stroke();
+
+        // 3. 精致发光魔纹曲线（哥特蕾丝风细节）
+        g.strokeStyle = 'rgba(245, 208, 254, 0.45)';
+        g.lineWidth = 1.8;
+        const arcs = [
+          [115, 125, 205, 88, 285, 112],
+          [220, 96, 315, 76, 395, 104],
+          [165, 165, 235, 145, 295, 168],
+        ];
+        for (const a of arcs) {
+          g.beginPath(); g.moveTo(a[0], a[1]); g.quadraticCurveTo(a[2], a[3], a[4], a[5]); g.stroke();
+        }
+
+        // 4. 曜石暗黑恶魔骨脊 + 顶部霸气尖刺 + 紫金高光脉络
+        const bones = [
+          [18, 154, 142, 34, 272, 26],
+          [272, 26, 386, 10, 504, 38],
+          [272, 26, 362, 92, 422, 176],
+          [272, 26, 292, 128, 306, 224],
+          [272, 26, 212, 142, 178, 258],
+        ];
+        for (const b of bones) {
+          g.strokeStyle = '#0e011d';
+          g.lineWidth = 10.5;
+          g.lineCap = 'round';
+          g.beginPath(); g.moveTo(b[0], b[1]); g.quadraticCurveTo(b[2], b[3], b[4], b[5]); g.stroke();
+          g.strokeStyle = '#e879f9';
+          g.lineWidth = 3.0;
+          g.beginPath(); g.moveTo(b[0], b[1]); g.quadraticCurveTo(b[2], b[3], b[4], b[5]); g.stroke();
+        }
+
+        // 翼关节顶部的霸气弯钩尖刺 + 发光紫金菱形魔晶
+        g.fillStyle = '#0e011d';
+        g.beginPath();
+        g.moveTo(260, 26); g.lineTo(278, 2); g.lineTo(292, 28); g.closePath();
+        g.fill();
+        g.fillStyle = '#fde047';
+        g.beginPath();
+        g.moveTo(272, 18); g.lineTo(282, 28); g.lineTo(272, 38); g.lineTo(262, 28); g.closePath();
+        g.fill();
+
+        // 5. 翼膜上璀璨闪烁的紫晶与玫瑰金星芒光点
+        for (let i = 0; i < 55; i++) {
+          const sx = 45 + Math.random() * 415;
+          const sy = 34 + Math.random() * 195;
+          g.fillStyle = i % 3 === 0 ? '#ffffff' : (i % 3 === 1 ? '#f5d0fe' : '#fb7185');
+          g.beginPath(); g.arc(sx, sy, 1.6 + Math.random() * 3.0, 0, Math.PI * 2); g.fill();
+        }
+        g.restore();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    const elfWingTexR = makeSkyWingTex('elf');
+    const elfWingTexL = makeSkyWingTex('elf');
+    elfWingTexL.wrapS = THREE.RepeatWrapping; elfWingTexL.repeat.x = -1;
+    const demonWingTexR = makeSkyWingTex('demon');
+    const demonWingTexL = makeSkyWingTex('demon');
+    demonWingTexL.wrapS = THREE.RepeatWrapping; demonWingTexL.repeat.x = -1;
+
+    const skyWingGroup = new THREE.Group();
+    skyWingGroup.position.set(0, 2.05, 0.48);
+    skyWingGroup.visible = false;
+    playerGroup.add(skyWingGroup);
+
+    // 默认直接采用「暗夜紫晶恶魔大翼」+ NormalBlending 高饱和实体显色，绝不发白隐身！
+    const skyWingMatR = new THREE.MeshBasicMaterial({
+      map: demonWingTexR, transparent: true, opacity: 0.97, side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const skyWingMatL = new THREE.MeshBasicMaterial({
+      map: demonWingTexL, transparent: true, opacity: 0.97, side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+
+    // 修长华丽双层恶魔大翼（超大主翼 6.2m×3.5m + 优雅下副翼 3.5m×2.0m，剪影利落绝美！）
+    const pWingL = new THREE.Group();
+    const pTopL = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 3.5), skyWingMatL);
+    pTopL.position.set(-2.95, 0.72, 0); pTopL.rotation.z = -0.14; pWingL.add(pTopL);
+    const pBotL = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 2.0), skyWingMatL);
+    pBotL.position.set(-1.68, -0.78, 0.22); pBotL.rotation.z = 0.42; pWingL.add(pBotL);
+    pWingL.rotation.y = 0.28;
+    skyWingGroup.add(pWingL);
+
+    const pWingR = new THREE.Group();
+    const pTopR = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 3.5), skyWingMatR);
+    pTopR.position.set(2.95, 0.72, 0); pTopR.rotation.z = 0.14; pWingR.add(pTopR);
+    const pBotR = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 2.0), skyWingMatR);
+    pBotR.position.set(1.68, -0.78, 0.22); pBotR.rotation.z = -0.42; pWingR.add(pBotR);
+    pWingR.rotation.y = -0.28;
+    skyWingGroup.add(pWingR);
+
+    // 背后旋转暗夜紫晶魔法光环 + 魅影紫核心！
+    const wingHaloMat = new THREE.MeshBasicMaterial({ color: 0xd946ef, transparent: true, opacity: 0.92, depthWrite: false });
+    const wingHaloRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.85, 0.09, 12, 48),
+      wingHaloMat
+    );
+    wingHaloRing.position.set(0, 0.35, 0.25);
+    skyWingGroup.add(wingHaloRing);
+
+    const wingCoreGlowMat = new THREE.SpriteMaterial({
+      map: warmLampGlowTex, color: 0xc026d3, transparent: true, opacity: 0.92,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const wingCoreGlow = new THREE.Sprite(wingCoreGlowMat);
+    wingCoreGlow.scale.set(3.8, 3.8, 1);
+    wingCoreGlow.position.set(0, 0.25, 0.22);
+    skyWingGroup.add(wingCoreGlow);
+    let currentWingTheme = 'demon';
+
+    // 《光·遇》大叫共鸣球体波（Honk Dome）
+    function spawnSkyHonkDome3D(pos) {
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(1.0, 24, 16),
+        new THREE.MeshBasicMaterial({
+          color: 0xfef9c3, transparent: true, opacity: 0.55,
+          side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
+        })
+      );
+      dome.position.set(pos.x, pos.y + 1.2, pos.z);
+      scene.add(dome);
+      tempFx.push({ mesh: dome, life: 0.85, maxLife: 0.85, type: 'honkDome' });
+    }
+
+    // =========================================================================
+    // 3.5 《双人成行》皮克斯电影级 3D 辉光魔法特效引擎（Additive Glow Sprites + 立体能量管）
+    // =========================================================================
+    function makeGlowSpriteTex(kind) {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const g = c.getContext('2d');
+      g.translate(64, 64);
+
+      if (kind === 'glow') {
+        const grad = g.createRadialGradient(0, 0, 2, 0, 0, 62);
+        grad.addColorStop(0, 'rgba(255,255,255,1)');
+        grad.addColorStop(0.28, 'rgba(255,255,255,0.85)');
+        grad.addColorStop(0.65, 'rgba(255,255,255,0.22)');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = grad;
+        g.beginPath(); g.arc(0, 0, 62, 0, Math.PI * 2); g.fill();
+      } else if (kind === 'star') {
+        // 皮克斯星芒贴图（四角耀眼光芒 + 柔和内晕）
+        const grad = g.createRadialGradient(0, 0, 1, 0, 0, 52);
+        grad.addColorStop(0, 'rgba(255,255,255,1)');
+        grad.addColorStop(0.35, 'rgba(255,255,255,0.5)');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = grad;
+        g.beginPath(); g.arc(0, 0, 52, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#ffffff';
+        for (let k = 0; k < 2; k++) {
+          g.save();
+          g.rotate(k * Math.PI / 2);
+          g.beginPath();
+          g.moveTo(0, -60); g.quadraticCurveTo(6, -6, 60, 0);
+          g.quadraticCurveTo(6, 6, 0, 60); g.quadraticCurveTo(-6, 6, -60, 0);
+          g.quadraticCurveTo(-6, -6, 0, -60);
+          g.fill();
+          g.restore();
+        }
+      } else if (kind === 'snow') {
+        // 精致六角冰晶雪花贴图
+        g.strokeStyle = '#ffffff';
+        g.shadowColor = '#67e8f9'; g.shadowBlur = 10;
+        g.lineWidth = 4; g.lineCap = 'round';
+        for (let i = 0; i < 6; i++) {
+          g.save();
+          g.rotate((Math.PI / 3) * i);
+          g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -50); g.stroke();
+          g.beginPath(); g.moveTo(0, -28); g.lineTo(-12, -38); g.moveTo(0, -28); g.lineTo(12, -38); g.stroke();
+          g.restore();
+        }
+      } else if (kind === 'ring') {
+        // 梦幻柔光魔法阵圆环贴图
+        const grad = g.createRadialGradient(0, 0, 34, 0, 0, 62);
+        grad.addColorStop(0, 'rgba(255,255,255,0)');
+        grad.addColorStop(0.45, 'rgba(255,255,255,0.95)');
+        grad.addColorStop(0.7, 'rgba(255,255,255,0.45)');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = grad;
+        g.beginPath(); g.arc(0, 0, 62, 0, Math.PI * 2); g.fill();
+      }
+      return new THREE.CanvasTexture(c);
+    }
+
+    const FX_TEX = {
+      glow: makeGlowSpriteTex('glow'),
+      star: makeGlowSpriteTex('star'),
+      snow: makeGlowSpriteTex('snow'),
+      ring: makeGlowSpriteTex('ring'),
+    };
+
+    // 脚下双层梦幻柔光元素法阵（Additive 发光！）
+    const elemFootRingMat = new THREE.MeshBasicMaterial({
+      map: FX_TEX.ring, color: 0xff6d00, transparent: true, opacity: 0.92,
+      side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const elemFootRing = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 4.2), elemFootRingMat);
+    elemFootRing.rotation.x = -Math.PI / 2;
+    elemFootRing.position.y = 0.09;
+    playerGroup.add(elemFootRing);
+
+    // ❄️ 寒冰专属：6 枚悬浮半透明发光冰凌 + 柔和冰霜星芒精灵
+    const iceOrbitGroup = new THREE.Group();
+    iceOrbitGroup.visible = false;
+    playerGroup.add(iceOrbitGroup);
+    const iceShardMat = new THREE.MeshStandardMaterial({
+      color: 0xe0f2fe, emissive: 0x06b6d4, emissiveIntensity: 1.8,
+      roughness: 0.08, metalness: 0.15, transparent: true, opacity: 0.85,
+    });
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI * 2 / 6) * i;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: FX_TEX.snow, color: 0xbae6fd, transparent: true, opacity: 0.95,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      sp.scale.set(1.05, 1.05, 1);
+      sp.position.set(Math.cos(a) * 1.75, 1.4 + (i % 2) * 0.45, Math.sin(a) * 1.75);
+      iceOrbitGroup.add(sp);
+    }
+
+    // 🔥 烈焰专属：5 团柔和发光火焰灵球（白黄芯+橙红外晕，绝非硬几何！）
+    const fireOrbitGroup = new THREE.Group();
+    fireOrbitGroup.visible = true;
+    playerGroup.add(fireOrbitGroup);
+    for (let i = 0; i < 5; i++) {
+      const a = (Math.PI * 2 / 5) * i;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: FX_TEX.glow, color: i % 2 === 0 ? 0xff6d00 : 0xfef08a, transparent: true, opacity: 0.95,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      sp.scale.set(1.35, 1.75, 1);
+      sp.position.set(Math.cos(a) * 1.5, 0.95, Math.sin(a) * 1.5);
+      fireOrbitGroup.add(sp);
+    }
+
+    // ⚡ 雷霆专属：周身实时闪烁的立体发光电弧 + 星芒火花
+    const thunderArcLines = [];
+    for (let i = 0; i < 3; i++) {
+      const pts = [];
+      for (let k = 0; k < 7; k++) pts.push(new THREE.Vector3());
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const mat = new THREE.LineBasicMaterial({ color: i === 0 ? 0xffffff : 0xd8b4fe, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending });
+      const line = new THREE.Line(geo, mat);
+      line.visible = false;
+      playerGroup.add(line);
+      thunderArcLines.push(line);
+    }
+
+    // 临时 3D 电影级特效对象池（双层白芯粗体闪电管、极光圣柱、星光尖刺）
+    const tempFx = [];
+    function spawnLightningBolt3D(pStart, pEnd, hexColor = 0xc084fc, duration = 0.3, jitter = 0.85) {
+      const segs = 8;
+      const pts = [];
+      for (let i = 0; i <= segs; i++) {
+        const f = i / segs;
+        const pt = new THREE.Vector3().lerpVectors(pStart, pEnd, f);
+        if (i > 0 && i < segs) {
+          pt.x += (Math.random() - 0.5) * jitter;
+          pt.y += (Math.random() - 0.5) * jitter;
+          pt.z += (Math.random() - 0.5) * jitter;
+        }
+        pts.push(pt);
+      }
+      const curve = new THREE.CatmullRomCurve3(pts);
+      // 外层紫金辉光粗管（AdditiveBlending）
+      const outerTube = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 18, 0.24, 6, false),
+        new THREE.MeshBasicMaterial({ color: hexColor, transparent: true, opacity: 0.72, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      scene.add(outerTube);
+      tempFx.push({ mesh: outerTube, life: duration, maxLife: duration, type: 'fade' });
+
+      // 内层耀眼纯白电芯细管
+      const innerTube = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, 18, 0.085, 6, false),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1.0, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      scene.add(innerTube);
+      tempFx.push({ mesh: innerTube, life: duration * 0.85, maxLife: duration * 0.85, type: 'fade' });
+    }
+
+    function spawnLightPillar3D(pos, hexColor, radius = 1.8, height = 24, duration = 0.72) {
+      // 双层白芯彩晕通天极光柱
+      const outer = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 0.85, radius * 1.25, height, 18, 1, true),
+        new THREE.MeshBasicMaterial({ color: hexColor, transparent: true, opacity: 0.65, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      outer.position.set(pos.x, height / 2, pos.z);
+      scene.add(outer);
+      tempFx.push({ mesh: outer, life: duration, maxLife: duration, type: 'pillar' });
+
+      const inner = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 0.32, radius * 0.48, height, 12, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      inner.position.set(pos.x, height / 2, pos.z);
+      scene.add(inner);
+      tempFx.push({ mesh: inner, life: duration * 0.8, maxLife: duration * 0.8, type: 'pillar' });
+    }
+
+    function spawnEarthSpikes3D(centerPos, hexColor = 0xf59e0b) {
+      for (let i = 0; i < 8; i++) {
+        const a = (Math.PI * 2 / 8) * i;
+        const r = 2.6 + Math.random() * 1.6;
+        const spike = new THREE.Mesh(
+          new THREE.ConeGeometry(0.45, 3.0, 6),
+          new THREE.MeshBasicMaterial({ color: hexColor, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending, depthWrite: false })
+        );
+        spike.position.set(centerPos.x + Math.cos(a) * r, 1.2, centerPos.z + Math.sin(a) * r);
+        spike.rotation.z = -Math.cos(a) * 0.35;
+        spike.rotation.x = Math.sin(a) * 0.35;
+        scene.add(spike);
+        tempFx.push({ mesh: spike, life: 0.75, maxLife: 0.75, type: 'spike' });
+      }
+      spawnBurst3D(centerPos.clone().add(new THREE.Vector3(0, 1, 0)), 0xfef08a, 28, 16, 'star');
+    }
+
+    // 傲娇猫头鹰魔神 BOSS（岛 3 天空圣殿）
+    const bossGroup = new THREE.Group();
+    bossGroup.position.set(0, 4.8, -50);
+    scene.add(bossGroup);
+    const bossModelSlot = new THREE.Group();
+    bossGroup.add(bossModelSlot);
+
+    const porcelainMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.3 });
+    const bossCoreMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 1.8 });
+    const bossSphere = new THREE.Mesh(new THREE.SphereGeometry(2.1, 24, 24), porcelainMat); bossSphere.castShadow = true; bossModelSlot.add(bossSphere);
+    const bossEyeL = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 16), bossCoreMat); bossEyeL.position.set(-0.75, 0.35, 1.85); bossModelSlot.add(bossEyeL);
+    const bossEyeR = bossEyeL.clone(); bossEyeR.position.x = 0.75; bossModelSlot.add(bossEyeR);
+    const bossCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.55, 0.65, 6), goldMat); bossCrown.position.y = 2.65; bossModelSlot.add(bossCrown);
+    const bossWingL = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.55, 0.22), goldMat); bossWingL.position.set(-3.1, 0.3, 0); bossWingL.rotation.z = 0.25; bossModelSlot.add(bossWingL);
+    const bossWingR = bossWingL.clone(); bossWingR.position.x = 3.1; bossWingR.rotation.z = -0.25; bossModelSlot.add(bossWingR);
+
+    const bossShieldMesh = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(4.2, 1),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.85 })
+    );
+    bossShieldMesh.visible = false; bossGroup.add(bossShieldMesh);
+
+    const laserBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.4, 4.2, 34, 20, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false })
+    );
+    laserBeam.rotation.x = Math.PI / 2;
+    scene.add(laserBeam);
+
+    // 自动热加载 public/models/mage.glb 与 boss.glb
+    function tryLoadGLB(url, slot, targetH, yOff = 0, rotY = Math.PI) {
+      if (typeof THREE.GLTFLoader !== 'function') return;
+      new THREE.GLTFLoader().load(url, (gltf) => {
+        const m = gltf.scene;
+        const box = new THREE.Box3().setFromObject(m);
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        const sc = targetH / Math.max(0.01, size.y);
+        m.scale.setScalar(sc);
+        m.position.set(-center.x * sc, -box.min.y * sc + yOff, -center.z * sc);
+        m.rotation.y = rotY;
+        m.traverse((n) => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } });
+        while (slot.children.length > 0) slot.remove(slot.children[0]);
+        slot.add(m);
+      }, undefined, () => {});
+    }
+    tryLoadGLB('./models/mage.glb', playerModelSlot, 3.1, 0.05, Math.PI);
+    tryLoadGLB('./models/boss.glb', bossModelSlot, 5.4, -2.5, 0);
+
+    // =========================================================================
+    // 4. Web Serial 双串口直连（Wio 魔杖 + Grove 祭坛）
+    // =========================================================================
+    const hw = {
+      wioWriter: null, groveWriter: null, wioConnected: false, groveConnected: false,
+      dx: 0, dy: 0, light: 600, sound: 0, shake: 0, swing: 0,
+      lastGroveBtn: 0, lastWioA: 0, lastWioB: 0, lastWioC: 0,
+      lastSwingMs: 0, lastSonicMs: 0, lastSlamMs: 0, lastSyncMs: 0,
+    };
+    const txtEnc = new TextEncoder();
+    async function sendWio(s) { if (hw.wioWriter) try { await hw.wioWriter.write(txtEnc.encode(s + '\n')); } catch {} }
+    async function sendGrove(s) { if (hw.groveWriter) try { await hw.groveWriter.write(txtEnc.encode(s + '\n')); } catch {} }
+
+    async function connectSerial(role) {
+      if (!('serial' in navigator)) { alert('请使用最新版 Chrome 或 Edge 浏览器！'); return; }
+      try {
+        const port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 115200 });
+        const writer = port.writable.getWriter();
+        if (role === 'wio') {
+          hw.wioWriter = writer; hw.wioConnected = true;
+          document.getElementById('btnWio').classList.add('connected');
+          const mb = document.getElementById('modalBtnWio'); if (mb) mb.classList.add('connected');
+          speakStory('Wio 赛博魔杖连接成功！摇杆跑图，挥手施法！');
+        } else {
+          hw.groveWriter = writer; hw.groveConnected = true;
+          document.getElementById('btnGrove').classList.add('connected');
+          const mb = document.getElementById('modalBtnGrove'); if (mb) mb.classList.add('connected');
+          speakStory('Grove 元素祭坛连接成功！拧旋钮可以切换烈焰、寒冰和雷霆哦！');
+        }
+        const decoder = new TextDecoderStream();
+        port.readable.pipeTo(decoder.writable);
+        const reader = decoder.readable.getReader();
+        let buf = '';
+        (async () => {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buf += value;
+            let idx;
+            while ((idx = buf.indexOf('\n')) >= 0) {
+              const line = buf.slice(0, idx).trim(); buf = buf.slice(idx + 1);
+              if (line.startsWith('{') && line.endsWith('}')) { try { onHardwarePacket(JSON.parse(line)); } catch {} }
+            }
+          }
+        })();
+      } catch (err) {
+        if (err && err.name !== 'NotFoundError') {
+          alert('串口连接失败：' + err.message + '\n\n请确认已关闭 Arduino IDE（避免端口被占用），或重新插拔一次 USB 线！');
+        }
+      }
+    }
+
+    // 右下角硬件动作徽章实时高亮反馈（评委一眼看见你摸哪个硬件就亮哪个！）
+    const hwTagTimers = {};
+    function pulseHwTag(id, ms = 360) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.add('hw-active');
+      clearTimeout(hwTagTimers[id]);
+      hwTagTimers[id] = setTimeout(() => el.classList.remove('hw-active'), ms);
+    }
+
+    function onHardwarePacket(pkt) {
+      const now = performance.now();
+      if (pkt.dev === 'grove') {
+        hw.light = pkt.light ?? 600; hw.sound = pkt.sound ?? 0;
+        const rawShake = pkt.shake ?? 0;
+        // 动态跟踪静止震动基线，彻底杜绝平放时自动放地裂！
+        if (hw.shakeBase === undefined) hw.shakeBase = rawShake;
+        const deltaShake = Math.max(0, rawShake - hw.shakeBase);
+        hw.shakeBase = hw.shakeBase * 0.92 + rawShake * 0.08;
+        hw.shake = Math.round(deltaShake);
+
+        // 🎛️ Grove 实体旋钮 (0~1023) 无级控制 360° 自由相机视角！
+        if (typeof pkt.rot === 'number') {
+          if (hw.lastRot !== undefined && Math.abs(pkt.rot - hw.lastRot) > 15) pulseHwTag('hwTagRot', 320);
+          hw.lastRot = pkt.rot;
+          hw.rotTargetYaw = ((pkt.rot - 512) / 512) * Math.PI;
+          hw.hasRotYaw = true;
+        }
+        document.getElementById('vLight').textContent = hw.light;
+        document.getElementById('bLight').style.width = Math.min(100, (hw.light / 800) * 100) + '%';
+        document.getElementById('vSound').textContent = hw.sound;
+        document.getElementById('bSound').style.width = Math.min(100, (hw.sound / 950) * 100) + '%';
+        document.getElementById('vShake').textContent = hw.shake;
+        document.getElementById('bShake').style.width = Math.min(100, (hw.shake / 1000) * 100) + '%';
+
+        if (hw.light < 260) pulseHwTag('hwTagLight', 220);
+        // 终极抗噪算法：必须连续 3 帧 (≥150ms) 声浪都 >= 995 才触发，100% 免疫现场人群说话与偶发尖峰！
+        if (hw.sound >= 995) {
+          hw.soundStreak = (hw.soundStreak || 0) + 1;
+        } else {
+          hw.soundStreak = 0;
+        }
+        if (hw.soundStreak >= 3 && now - hw.lastSonicMs > 2500) {
+          hw.soundStreak = 0;
+          hw.lastSonicMs = now;
+          pulseHwTag('hwTagSound', 600);
+          triggerSonicBlast();
+        }
+        if (deltaShake > 650 && now - hw.lastSlamMs > 1500) { hw.lastSlamMs = now; pulseHwTag('hwTagSlam', 600); triggerTableSlam(); }
+        if ((pkt.air || 0) > 180 && now - (hw.lastAirMs || 0) > 2500) { hw.lastAirMs = now; pulseHwTag('hwTagAir', 800); triggerWindHeal(); }
+        if ((pkt.hum || 0) > 25 && now - (hw.lastHumMs || 0) > 6000) { hw.lastHumMs = now; pulseHwTag('hwTagHum', 1200); triggerWarmOverdrive(); }
+        if (pkt.btn === 1 && hw.lastGroveBtn === 0) { pulseHwTag('hwTagBtn', 500); triggerInteractOrDetonate(); }
+        hw.lastGroveBtn = pkt.btn || 0;
+      }
+      if (pkt.dev === 'wio') {
+        hw.dx = pkt.dx || 0; hw.dy = pkt.dy || 0;
+        const rawSwing = pkt.swing || 0;
+        // 动态跟踪手持静止基线，彻底杜绝拿着 Wio 不动自己放魔法！
+        if (hw.swingBase === undefined) hw.swingBase = rawSwing;
+        const deltaSwing = Math.max(0, rawSwing - hw.swingBase);
+        hw.swingBase = hw.swingBase * 0.9 + rawSwing * 0.1;
+        hw.swing = Math.round(deltaSwing);
+
+        if (hw.dx !== 0 || hw.dy !== 0) pulseHwTag('hwTagMove', 200);
+        document.getElementById('vSwing').textContent = hw.swing;
+        document.getElementById('bSwing').style.width = Math.min(100, (hw.swing / 1000) * 100) + '%';
+        if (deltaSwing > 650 && now - hw.lastSwingMs > 300) {
+          hw.lastSwingMs = now;
+          pulseHwTag('hwTagSwing', 380);
+          // 🌟 双硬件合体共鸣技：按住 Grove 白按键的同时猛挥 Wio 魔杖，触发双器共鸣超级爆发！
+          if (hw.lastGroveBtn === 1 && now - (hw.lastComboCastMs || 0) > 2500) {
+            hw.lastComboCastMs = now;
+            const cPos = game.boss.active ? bossGroup.position : new THREE.Vector3(game.player.x, 0, game.player.z - 6);
+            spawnLightPillar3D(cPos, 0xfacc15, 2.8, 28, 0.85);
+            spawnLightningBolt3D(new THREE.Vector3(game.player.x, 2, game.player.z), cPos, 0x38bdf8, 0.35, 1.0);
+            spawnShockwave3D(cPos, 0xfacc15, 24);
+            sendGrove('ULT'); sendWio('FX:ULT'); playSfx('ult');
+            spawnFloat3D(new THREE.Vector3(game.player.x, 3.8, game.player.z), '✨ 双硬件合体共鸣！', '#f59e0b', 26);
+            if (game.boss.active) damageBoss(220, game.boss.weakness, '✨ 双器共鸣');
+            else { for (let i = game.slimes.length - 1; i >= 0; i--) damageSlime(i, 180, game.player.elem); }
+          } else {
+            castSpell(true, Math.min(2.0, 1 + deltaSwing / 1200));
+          }
+        }
+        if (pkt.a === 1 && hw.lastWioA === 0) { pulseHwTag('hwTagDash', 420); triggerDash(); }
+        if (pkt.b === 1 && hw.lastWioB === 0) { pulseHwTag('hwTagSwing', 300); castSpell(false, 1.0); }
+        if (pkt.c === 1 && hw.lastWioC === 0) {
+          if (game.player.energy >= 100) { pulseHwTag('hwTagUlt', 700); triggerUltimate(); }
+          else { pulseHwTag('hwTagElem', 420); setElement((game.player.elem + 1) % 3); }
+        }
+        // 🪄 Wio 摇杆往里按一下：一键切换 🔥 烈焰 / ❄️ 寒冰 / ⚡ 雷霆！
+        if (pkt.p === 1 && !hw.lastWioP) {
+          pulseHwTag('hwTagElem', 420);
+          setElement((game.player.elem + 1) % 3);
+        }
+        hw.lastWioA = pkt.a || 0; hw.lastWioB = pkt.b || 0; hw.lastWioC = pkt.c || 0; hw.lastWioP = pkt.p || 0;
+      }
+    }
+
+    // =========================================================================
+    // 5. 冒险剧情、小怪系统、BOSS 战与物理判定
+    // =========================================================================
+    const keys = {};
+    const game = {
+      running: false, startTime: 0, camShake: 0, wandRecoil: 0,
+      level: 1, // 1=黄金夕阳海畔岛, 2=马卡龙糖果云端仙境（黑猫大魔王专属关！）
+      stage: 1, // 1=小镇取信, 2=自由岛清怪解谜集3水晶, 3=决战BOSS
+      mailRead: false,
+      crystals: 0,
+      bridge2Open: false,
+      player: { x: 0, z: 42, facing: Math.PI, hp: 100, maxHp: 100, elem: 0, energy: 30, shadow: false, dashUntil: 0, invulnUntil: 0 },
+      boss: {
+        active: false, x: 0, y: 4.8, z: -50, hp: 2200, maxHp: 2200, weakness: 0, phase: 1,
+        armorShield: 0, stunUntil: 0, laserState: 'idle', laserTimer: 0,
+        nextFireAt: 0, nextEvolveAt: 0, nextSpecialAt: 0,
+      },
+      slimes: [],
+      pBullets: [], bBullets: [], particles3d: [], shockwaves: [],
+      marks: 0, combo: 0, maxCombo: 0, elemUsage: [0, 0, 0],
+      stats: { swings: 0, sonicBlasts: 0, shadowDodges: 0, tableSlams: 0, detonates: 0, slimesKilled: 0, totalDamage: 0 },
+    };
+
+    // 整座超大自由海岛 100% 自由跑图判定（零窄桥空气墙！）
+    function isWalkable(x, z) {
+      return Math.hypot(x, z) <= ISLAND_R - 2.6;
+    }
+
+    // 在自由岛各区域生成 8 只萌系 3D 元素史莱姆小怪
+    function spawnSlimes() {
+      for (const s of game.slimes) scene.remove(s.group);
+      game.slimes = [];
+      const spawns = [
+        [-14, 8, 0], [14, 8, 1], [-18, -8, 2], [18, -8, 0],
+        [-6, 0, 1], [6, 0, 2], [-10, -14, 0], [10, -14, 1],
+      ];
+      for (const [sx, sz, elem] of spawns) {
+        const g = new THREE.Group();
+        const mat = new THREE.MeshStandardMaterial({ color: ELEMENTS[elem].hex, roughness: 0.25, transparent: true, opacity: 0.92 });
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.95, 16, 14), mat);
+        body.scale.set(1.1, 0.85, 1.1); body.position.y = 0.8; body.castShadow = true; g.add(body);
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+        const eL = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), eyeMat); eL.position.set(-0.32, 0.95, 0.82); g.add(eL);
+        const eR = eL.clone(); eR.position.x = 0.32; g.add(eR);
+        g.position.set(sx, 0, sz);
+        scene.add(g);
+        game.slimes.push({ group: g, x: sx, z: sz, elem, hp: 110, maxHp: 110, phase: Math.random() * 6, nextHit: 0 });
+      }
+    }
+
+    const floatLayer = document.getElementById('floatLayer');
+    function spawnFloat3D(pos3, text, color = '#fff', size = 20) {
+      const v = pos3.clone().project(camera);
+      if (v.z > 1) return;
+      const el = document.createElement('div');
+      el.className = 'float-dmg'; el.textContent = text;
+      el.style.color = color; el.style.fontSize = size + 'px';
+      el.style.left = ((v.x * 0.5 + 0.5) * window.innerWidth) + 'px';
+      el.style.top = ((-v.y * 0.5 + 0.5) * window.innerHeight) + 'px';
+      floatLayer.appendChild(el);
+      let yOff = 0, alpha = 1;
+      const anim = () => {
+        yOff -= 1.8; alpha -= 0.025;
+        el.style.transform = `translate(-50%, calc(-50% + ${yOff}px))`;
+        el.style.opacity = alpha;
+        if (alpha > 0) requestAnimationFrame(anim); else el.remove();
+      };
+      requestAnimationFrame(anim);
+    }
+
+    // 皮克斯电影级软粒子喷泉（Additive Glow Sprite，多粒子叠加自带梦幻 Bloom 辉光！）
+    function spawnBurst3D(pos, hexColor, count = 20, speed = 13, texKind = 'glow') {
+      const tex = FX_TEX[texKind] || FX_TEX.glow;
+      for (let i = 0; i < count; i++) {
+        const mat = new THREE.SpriteMaterial({
+          map: tex, color: hexColor, transparent: true, opacity: 1.0,
+          blending: THREE.AdditiveBlending, depthWrite: false,
+        });
+        const sp = new THREE.Sprite(mat);
+        const sz = (texKind === 'star' ? 0.95 : 0.75) + Math.random() * 0.85;
+        sp.scale.set(sz, sz, 1);
+        sp.position.copy(pos);
+        scene.add(sp);
+        const dir = new THREE.Vector3(Math.random()-0.5, Math.random()-0.05, Math.random()-0.5).normalize();
+        game.particles3d.push({
+          mesh: sp,
+          vel: dir.multiplyScalar((0.3 + Math.random()*0.9)*speed),
+          life: 0.45 + Math.random()*0.45,
+          maxLife: 0.9,
+          baseScale: sz,
+        });
+      }
+    }
+
+    // 梦幻柔光扩散冲击环（AdditiveBlending 平面光环，比生硬圆环高级 10 倍！）
+    function spawnShockwave3D(pos, hexColor, maxScale = 22) {
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(2.2, 2.2),
+        new THREE.MeshBasicMaterial({
+          map: FX_TEX.ring, color: hexColor, transparent: true, opacity: 0.95,
+          side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
+        })
+      );
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(pos.x, 0.25, pos.z);
+      scene.add(mesh);
+      game.shockwaves.push({ mesh, scale: 1, maxScale });
+    }
+
+    function setElement(id) {
+      const changed = game.player.elem !== id;
+      game.player.elem = id;
+      const e = ELEMENTS[id];
+      for (let i = 0; i < 3; i++) document.getElementById('eBtn' + i).classList.toggle('active', i === id);
+      wandCrystalMat.color.setHex(e.hex); wandCrystalMat.emissive.setHex(e.hex);
+      elemFootRingMat.color.setHex(e.hex);
+      playerLight.color.setHex(e.hex);
+
+      // 切换周身常驻 3D 元素特效
+      fireOrbitGroup.visible = (id === 0);
+      iceOrbitGroup.visible = (id === 1);
+      thunderArcLines.forEach(l => l.visible = (id === 2));
+
+      // 屏幕边缘对应元素氛围滤镜
+      const auraColors = [
+        'radial-gradient(circle at center, transparent 58%, rgba(249, 115, 22, 0.28) 100%)',
+        'radial-gradient(circle at center, transparent 55%, rgba(6, 182, 212, 0.32) 100%)',
+        'radial-gradient(circle at center, transparent 56%, rgba(168, 85, 247, 0.32) 100%)',
+      ];
+      document.getElementById('elemAuraOverlay').style.background = auraColors[id];
+
+      // 切换瞬间爆发华丽专属 3D 变身特效！
+      if (changed && game.running) {
+        const pPos = new THREE.Vector3(game.player.x, 1.2, game.player.z);
+        if (id === 0) {
+          // 🔥 烈焰爆发：冲天火环 + 火星喷泉
+          spawnShockwave3D(pPos, 0xff5722, 9);
+          spawnBurst3D(pPos, 0xff5722, 26, 14);
+          spawnBurst3D(pPos, 0xfacc15, 16, 11);
+          spawnFloat3D(new THREE.Vector3(pPos.x, 3.6, pPos.z), '🔥 烈焰觉醒！', '#f97316', 22);
+          playSfx('cast', 0);
+        } else if (id === 1) {
+          // ❄️ 寒冰降临：冰晶冻结环 + 四溅冰碴
+          spawnShockwave3D(pPos, 0x22d3ee, 10);
+          spawnBurst3D(pPos, 0x67e8f9, 28, 12);
+          spawnBurst3D(pPos, 0xffffff, 14, 9);
+          spawnFloat3D(new THREE.Vector3(pPos.x, 3.6, pPos.z), '❄️ 寒冰领域！', '#06b6d4', 22);
+          playSfx('cast', 1);
+        } else {
+          // ⚡ 雷霆灌注：天降真实 3D 落雷劈中主角！
+          const skyTop = new THREE.Vector3(pPos.x, 22, pPos.z);
+          spawnLightningBolt3D(skyTop, pPos, 0xc084fc, 0.35, 1.2);
+          spawnLightningBolt3D(skyTop.clone().add(new THREE.Vector3(0.6, 0, 0)), pPos, 0xfef08a, 0.28, 0.9);
+          spawnShockwave3D(pPos, 0xa855f7, 10);
+          spawnBurst3D(pPos, 0xfef08a, 24, 15);
+          game.camShake = 0.45;
+          spawnFloat3D(new THREE.Vector3(pPos.x, 3.6, pPos.z), '⚡ 雷霆降临！', '#a855f7', 22);
+          playSfx('ult', 2);
+        }
+      }
+      syncHw();
+    }
+
+    function unlockCrystal(idx) {
+      const s = shrines[idx];
+      if (!s || s.unlocked) return;
+      s.unlocked = true;
+      game.crystals++;
+      document.getElementById('cPill' + idx).classList.add('got');
+      playSfx('pickup'); sendGrove('WIN');
+      spawnBurst3D(s.pos.clone().add(new THREE.Vector3(0, 3.5, 0)), s.color, 40, 16);
+      spawnFloat3D(s.pos.clone().add(new THREE.Vector3(0, 4.2, 0)), `✨ 获得 ${s.name}水晶！(${game.crystals}/3)`, '#f59e0b', 24);
+      s.gem.scale.setScalar(0.01);
+
+      if (game.crystals >= 3) {
+        game.bridge2Open = true;
+        bridge2.visible = false;
+        document.getElementById('stageBadge').textContent = '第 3 章 / 北岸天空圣殿';
+        document.getElementById('questText').textContent = '北岸圣殿封印已解除！快沿石板大道前往北岸决战皇冠小猫大魔王！';
+        speakStory('太棒啦！三颗星辰水晶全部点亮！北岸天空圣殿的魔法封印已经打开，快去和小猫大魔王决一胜负吧！');
+      } else {
+        speakStory(`太棒啦！成功点亮了${s.name}，还差 ${3 - game.crystals} 颗星辰水晶就能解开北岸圣殿的封印哦！`);
+      }
+    }
+
+    // 交互（邮筒取信）或 引爆元素法阵
+    function triggerInteractOrDetonate() {
+      if (!game.running) return;
+      const p = game.player;
+      // 1) 检查是否在红色邮筒附近
+      if (!game.mailRead && Math.hypot(p.x - mailboxGroup.position.x, p.z - mailboxGroup.position.z) < 4.5) {
+        game.mailRead = true;
+        game.stage = 2;
+        mbBeacon.visible = false;
+        playSfx('pickup'); sendGrove('ULT');
+        document.getElementById('stageBadge').textContent = '第 2 章 / 自由岛探索';
+        document.getElementById('questText').textContent = '自由探索全岛！清理史莱姆，并用【捂光敏/大喊/拍桌】点亮西、东、中 3 座水晶石碑！';
+        speakStory('叮咚！收到星辰小镇的紧急来信！调皮的皇冠小猫大魔王藏起了三颗星辰水晶，快去西边樱花林、东边海景路和中央广场找回它们吧！', '📮 红色邮筒');
+        return;
+      }
+
+      // 2) 否则执行法阵引爆
+      if (game.marks < 3) {
+        spawnFloat3D(new THREE.Vector3(p.x, 3.2, p.z), `印记不足 (${game.marks}/3)`, '#64748b', 15);
+        return;
+      }
+      const dmg = game.marks * 45; game.marks = 0; game.stats.detonates++; game.camShake = 0.95;
+      playSfx('ult'); sendGrove('ULT'); sendWio('FX:ULT');
+      spawnShockwave3D(new THREE.Vector3(p.x, 0.8, p.z), ELEMENTS[p.elem].hex, 18);
+      if (game.boss.active) {
+        spawnLightPillar3D(bossGroup.position, ELEMENTS[p.elem].hex, 3.2, 26, 0.7);
+        spawnBurst3D(bossGroup.position, ELEMENTS[p.elem].hex, 45, 22);
+        damageBoss(dmg, p.elem, '🔮 圣光法阵引爆');
+      } else {
+        for (let i = game.slimes.length - 1; i >= 0; i--) {
+          spawnLightPillar3D(new THREE.Vector3(game.slimes[i].x, 0, game.slimes[i].z), ELEMENTS[p.elem].hex, 1.4, 16, 0.55);
+          damageSlime(i, dmg, p.elem);
+        }
+      }
+    }
+
+    // 自动锁定最近目标（小怪或 BOSS），挥杖发射专属 3D 元素魔法（火球/冰枪/贯穿雷电链）
+    function castSpell(isSwing = false, power = 1.0) {
+      if (!game.running) return;
+      const p = game.player, e = ELEMENTS[p.elem];
+      if (isSwing) game.stats.swings++;
+      game.elemUsage[p.elem]++;
+      game.wandRecoil = 1.0;
+
+      const startPos = new THREE.Vector3(p.x, 2.0, p.z);
+      let targetPos = new THREE.Vector3(p.x + Math.sin(p.facing) * 18, 1.5, p.z + Math.cos(p.facing) * 18);
+      let lockedSlimeIdx = -1;
+      let lockedBoss = false;
+
+      // 智能锁敌：优先锁定 26 米内最近的史莱姆或激活的 BOSS
+      let minDist = 26;
+      for (let i = 0; i < game.slimes.length; i++) {
+        const s = game.slimes[i];
+        const d = Math.hypot(s.x - p.x, s.z - p.z);
+        if (d < minDist) { minDist = d; targetPos.set(s.x, 1.2, s.z); lockedSlimeIdx = i; }
+      }
+      if (game.boss.active && Math.hypot(game.boss.x - p.x, game.boss.z - p.z) < 34) {
+        targetPos.copy(bossGroup.position);
+        lockedBoss = true;
+        lockedSlimeIdx = -1;
+      }
+
+      // ⚡ 雷霆专属技能：直接从魔杖轰出贯穿 3D 空间的紫金锯齿链状闪电瞬间劈中！
+      if (p.elem === 2) {
+        spawnLightningBolt3D(startPos, targetPos, 0xc084fc, 0.25, 0.9);
+        spawnLightningBolt3D(startPos, targetPos, 0xfef08a, 0.2, 0.55);
+        // 天降落雷补刀视觉
+        spawnLightningBolt3D(new THREE.Vector3(targetPos.x, 18, targetPos.z), targetPos, 0xe879f9, 0.24, 0.8);
+        spawnBurst3D(targetPos, 0xfef08a, 18, 15);
+        const dmg = Math.round((isSwing ? 68 : 42) * power);
+        if (lockedBoss) damageBoss(dmg, 2, '⚡ 落雷');
+        else if (lockedSlimeIdx >= 0) damageSlime(lockedSlimeIdx, dmg, 2);
+        playSfx('cast', 2); sendWio('FX:CAST');
+        return;
+      }
+
+      const baseDir = targetPos.clone().sub(startPos).normalize();
+      const offsets = isSwing ? [-0.11, 0, 0.11] : [0];
+      for (const off of offsets) {
+        const dir = baseDir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), off);
+        let mesh;
+        if (p.elem === 0) {
+          // 🔥 烈焰：旋转燃烧大火球
+          mesh = new THREE.Group();
+          const core = new THREE.Mesh(new THREE.SphereGeometry(isSwing ? 0.52 : 0.38, 12, 12), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+          const shell = new THREE.Mesh(new THREE.DodecahedronGeometry(isSwing ? 0.68 : 0.5, 0), new THREE.MeshBasicMaterial({ color: 0xff5722, transparent: true, opacity: 0.72, wireframe: false }));
+          mesh.add(core); mesh.add(shell);
+        } else {
+          // ❄️ 寒冰：高速旋转冰晶长枪
+          mesh = new THREE.Mesh(
+            new THREE.ConeGeometry(isSwing ? 0.34 : 0.25, 1.55, 6),
+            new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x06b6d4, emissiveIntensity: 1.8, roughness: 0.1 })
+          );
+          mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+        }
+        mesh.position.copy(startPos); scene.add(mesh);
+        game.pBullets.push({ mesh, vel: dir.multiplyScalar(36), elem: p.elem, dmg: Math.round((isSwing ? 44 : 30) * power), life: 1.4 });
+      }
+      playSfx('cast', p.elem); sendWio('FX:CAST');
+    }
+
+    function damageSlime(idx, baseDmg, elem) {
+      const s = game.slimes[idx];
+      if (!s) return;
+      const isCrit = elem === s.elem;
+      const dmg = Math.round(baseDmg * (isCrit ? 1.8 : 1.0));
+      s.hp -= dmg;
+      game.stats.totalDamage += dmg; game.marks = Math.min(12, game.marks + 1);
+      game.player.energy = Math.min(100, game.player.energy + 6);
+      spawnFloat3D(new THREE.Vector3(s.x, 2.2, s.z), `${isCrit ? 'CRIT! ' : ''}-${dmg}`, ELEMENTS[elem].css, 18);
+      spawnBurst3D(new THREE.Vector3(s.x, 1.0, s.z), ELEMENTS[s.elem].hex, 12, 10);
+      if (s.hp <= 0) {
+        scene.remove(s.group);
+        game.slimes.splice(idx, 1);
+        game.stats.slimesKilled++;
+        playSfx('pickup');
+      }
+    }
+
+    function triggerDash() {
+      if (!game.running) return;
+      const now = performance.now();
+      const p = game.player;
+      if (now < p.dashUntil + 380) return;
+      p.dashStart = now;
+      p.dashUntil = now + 420;   // 远距离翻滚冲刺 0.42 秒（约 15 米！）
+      p.invulnUntil = now + 620;
+      p.dashDirX = Math.sin(p.facing);
+      p.dashDirZ = Math.cos(p.facing);
+      playSfx('cast', 1);
+      // 起点炸开耀眼青蓝+纯白星光环与幻影光柱！
+      const startPos = new THREE.Vector3(p.x, playerGroup.position.y + 0.8, p.z);
+      spawnShockwave3D(startPos, 0x38bdf8, 12);
+      spawnLightPillar3D(new THREE.Vector3(p.x, 0, p.z), 0x38bdf8, 1.35, 6.5, 0.55);
+      spawnBurst3D(startPos, 0x67e8f9, 26, 16, 'star');
+      spawnFloat3D(new THREE.Vector3(p.x, playerGroup.position.y + 3.4, p.z), '🌀 星光翻滚冲刺！', '#0ea5e9', 22);
+    }
+
+    // 🌬️ 气压/高度传感器专属技：吹气或抬高蓝色板子触发「御风浮空 · 治愈微风」（烈焰形态下触发【风助火势·火龙卷】组合技！）
+    function triggerWindHeal() {
+      if (!game.running) return;
+      const now = performance.now();
+      const p = game.player;
+      p.floatUntil = now + 4200; // 高空自由御风滑翔 4.2 秒，俯瞰整座海岛！
+      p.invulnUntil = Math.max(p.invulnUntil, now + 4200);
+      p.hp = Math.min(p.maxHp, p.hp + 25);
+      p.energy = Math.min(100, p.energy + 15);
+      playSfx('pickup');
+      sendGrove('HIT');
+      const pos = new THREE.Vector3(p.x, 0.8, p.z);
+
+      if (p.elem === 0) {
+        // 🔥🌬️ 物理组合技【风助火势·高空火龙卷】！
+        showPhysBanner('🔥🌬️【组合技·风助火势】乘火龙卷直冲云霄俯瞰全岛！HP +25', 'linear-gradient(135deg, #f97316, #ef4444)');
+        spawnShockwave3D(pos, 0xff5722, 20);
+        spawnLightPillar3D(new THREE.Vector3(p.x, 0, p.z), 0xff5722, 2.6, 26, 1.1);
+        spawnBurst3D(new THREE.Vector3(p.x, 2.5, p.z), 0xfacc15, 36, 18, 'glow');
+        if (game.boss.active) damageBoss(145, 0, '🔥 火龙卷');
+        else { for (let i = game.slimes.length - 1; i >= 0; i--) damageSlime(i, 130, 0); }
+      } else {
+        showPhysBanner('🌬️【御风腾空】吹气直飞高空俯瞰全岛！HP +25', 'linear-gradient(135deg, #10b981, #06b6d4)');
+        spawnShockwave3D(pos, 0x34d399, 18);
+        setTimeout(() => spawnShockwave3D(pos, 0xa7f3d0, 14), 110);
+        spawnLightPillar3D(new THREE.Vector3(p.x, 0, p.z), 0x34d399, 2.2, 24, 1.0);
+        spawnBurst3D(new THREE.Vector3(p.x, 2.2, p.z), 0x6ee7b7, 32, 16, 'star');
+      }
+      spawnFloat3D(new THREE.Vector3(p.x, 4.2, p.z), '🌬️ 御风腾空！HP +25', '#10b981', 24);
+    }
+
+    // 🌡️ 温湿度传感器专属技：哈一口热气或捏住温湿度模块捂热，触发「温暖共鸣 · 魔力沸腾」！
+    function triggerWarmOverdrive() {
+      if (!game.running) return;
+      const p = game.player;
+      p.overdriveUntil = performance.now() + 10000;
+      p.energy = 100;
+      p.hp = Math.min(p.maxHp, p.hp + 20);
+      playSfx('pickup'); sendGrove('ULT'); sendWio('FX:ULT');
+      const pos = new THREE.Vector3(p.x, 1.0, p.z);
+      spawnShockwave3D(pos, 0xfacc15, 18);
+      spawnLightPillar3D(new THREE.Vector3(p.x, 0, p.z), 0xfacc15, 2.2, 24, 0.9);
+      spawnBurst3D(new THREE.Vector3(p.x, 2.2, p.z), 0xfef08a, 38, 16, 'star');
+      showPhysBanner('🌡️【温暖共鸣·魔力沸腾】温湿度飙升！10秒能量满格暴走！', 'linear-gradient(135deg, #f59e0b, #ec4899)');
+    }
+
+    // 🎪 路演导演一键控场函数（方便评委 60 秒体验全部物理神技！）
+    function demoTeleportBoss() {
+      if (!game.running) startGame();
+      game.mailRead = true; game.bridge2Open = true; bridge2.visible = false;
+      game.player.x = 0; game.player.z = -25;
+      showPhysBanner('🚀 已瞬移至北岸天空圣殿 · BOSS 决战开始！');
+      document.getElementById('demoDock').classList.remove('show');
+    }
+    function demoTriggerLaser() {
+      if (!game.running) startGame();
+      if (!game.boss.active) demoTeleportBoss();
+      game.boss.laserState = 'charging'; game.boss.laserTimer = 3.5;
+      showCrisis('⚠️ 灭世光柱蓄力中！快用手掌捂住蓝色板子【光敏灯珠】隐身！', 'WARN:COVER LIGHT!');
+      requestBossTaunt('laser');
+    }
+    function demoTriggerShield() {
+      if (!game.running) startGame();
+      if (!game.boss.active) demoTeleportBoss();
+      game.boss.armorShield = 1; bossShieldMesh.visible = true;
+      showCrisis('🛡️ 量子护盾展开！快大力【拍桌子】震碎它！', 'WARN:SLAM TABLE!');
+      requestBossTaunt('shield');
+    }
+    function demoTriggerBullets() {
+      if (!game.running) startGame();
+      const b = game.boss, p = game.player;
+      for (let i = 0; i < 14; i++) {
+        const ang = (Math.PI * 2 / 14) * i;
+        const mesh = new THREE.Mesh(bBulletGeo, bBulletMat);
+        mesh.position.set(p.x + Math.sin(ang)*14, 1.6, p.z + Math.cos(ang)*14); scene.add(mesh);
+        game.bBullets.push({ mesh, vel: new THREE.Vector3(-Math.sin(ang)*6.5, 0, -Math.cos(ang)*6.5), life: 4.5 });
+      }
+      showPhysBanner('🌊 弹幕来袭！快对着蓝色板子麦克风大喊或拍手清屏！', 'linear-gradient(135deg, #ef4444, #f97316)');
+    }
+    // 🍭 无缝切换第 1 关（黄金夕阳海畔岛）与第 2 关（梦幻极光星空·马卡龙糖果仙境 + 黑猫大魔王！）
+    function switchLevel(lv) {
+      game.level = lv;
+      const isLv2 = (lv === 2);
+      skyDome.visible = !isLv2;
+      candySkyDome.visible = isLv2;
+      level1TownGroup.visible = !isLv2;
+      level2CandyGroup.visible = isLv2;
+      grassMat.map = isLv2 ? candyGroundTex : normalGrassTex;
+      grassMat.needsUpdate = true;
+      oceanMesh.material.map = isLv2 ? candySeaTex : waterTex;
+      oceanMesh.material.needsUpdate = true;
+      scene.fog.color.setHex(isLv2 ? 0x0c4a6e : 0xd8b4a6);
+      sunLight.color.setHex(isLv2 ? 0xbae6fd : 0xffb870);
+
+      // 切换 BOSS 模型：第 2 关加载深海皇冠小黑猫大魔王 cat_boss.glb！
+      tryLoadGLB(isLv2 ? './models/cat_boss.glb' : './models/boss.glb', bossModelSlot, 6.2, -2.8, 0);
+
+      const btnLv = document.getElementById('btnLevel2');
+      if (btnLv) btnLv.textContent = isLv2 ? '🌇 切第1关:夕阳岛' : '🌊 切第2关:深海世界';
+      document.getElementById('demoDock').classList.remove('show');
+
+      startGame();
+      if (isLv2) {
+        game.mailRead = true;
+        game.stage = 2;
+        game.bridge2Open = true;
+        bridge2.visible = false;
+        game.player.x = 0; game.player.z = 22;
+        document.getElementById('stageBadge').textContent = '第 2 关 / 🌊 深海亚特兰蒂斯';
+        document.getElementById('questText').textContent = '潜入深海世界！抬高/吹气控制上浮，摇晃蓝色板子掀海底漩涡，北岸决战深海黑猫大魔王！';
+        showPhysBanner('🌊 欢迎潜入第 2 关：发光深海亚特兰蒂斯！', 'linear-gradient(135deg, #0284c7, #06b6d4)');
+        speakStory('哇！我们潜入发光的深海亚特兰蒂斯啦！抬高蓝色板子或吹气可以上浮游动，摇晃板子掀起海底漩涡，快去北边珍珠拱门挑战深海小黑猫大魔王吧！');
+      }
+    }
+
+    function demoFullEnergy() {
+      if (!game.running) startGame();
+      game.player.energy = 100;
+      showPhysBanner('🌟 大招能量已满 100%！快按 Wio 顶部最右蓝键 C 释放星陨！', 'linear-gradient(135deg, #a855f7, #f59e0b)');
+    }
+
+    let physBannerTimer = null;
+    function showPhysBanner(text, gradCss = 'linear-gradient(135deg, rgba(14,165,233,0.94), rgba(139,92,246,0.94))') {
+      const el = document.getElementById('physBanner');
+      el.textContent = text;
+      el.style.background = gradCss;
+      el.classList.add('show');
+      clearTimeout(physBannerTimer);
+      physBannerTimer = setTimeout(() => el.classList.remove('show'), 1800);
+    }
+
+    function triggerSonicBlast() {
+      if (!game.running) return;
+      // 检查是否在回声石碑旁解谜！
+      if (game.stage === 2 && !shrines[1].unlocked && Math.hypot(game.player.x - shrines[1].pos.x, game.player.z - shrines[1].pos.z) < 6.5) {
+        unlockCrystal(1);
+      }
+      const cleared = game.bBullets.length;
+      for (const bl of game.bBullets) { spawnBurst3D(bl.mesh.position, 0x06b6d4, 5, 9, 'star'); scene.remove(bl.mesh); }
+      game.bBullets = []; game.stats.sonicBlasts++;
+      game.player.energy = Math.min(100, game.player.energy + 15);
+      game.camShake = 0.65;
+      playSfx('sonic'); sendGrove('ULT');
+      const pos = new THREE.Vector3(game.player.x, playerGroup.position.y, game.player.z);
+      // 🕊️ 《光·遇》经典大叫共鸣光球扩散 + 远方所有未解封水晶石碑亮起金色指引光柱！
+      spawnSkyHonkDome3D(pos);
+      spawnShockwave3D(pos, 0xfef08a, 28);
+      setTimeout(() => spawnShockwave3D(pos, 0x38bdf8, 22), 110);
+      for (const s of shrines) {
+        if (!s.unlocked) spawnLightPillar3D(s.pos, 0xfef08a, 1.2, 32, 1.5);
+      }
+
+      // ⚡ 物理组合技【雷公怒吼】：雷霆形态下大喊，天降 4 道紫金落雷齐劈怪物与 BOSS！
+      if (game.player.elem === 2) {
+        showPhysBanner(`⚡🔊【组合技·雷公怒吼】声浪 ${hw.sound || 900} 引动天雷阵！`, 'linear-gradient(135deg, #7c3aed, #06b6d4)');
+        for (let i = 0; i < 4; i++) {
+          const a = (Math.PI * 2 / 4) * i;
+          const tp = game.boss.active ? bossGroup.position.clone().add(new THREE.Vector3(Math.cos(a)*2.5, 0, Math.sin(a)*2.5)) : new THREE.Vector3(game.player.x + Math.cos(a)*6, 0.5, game.player.z + Math.sin(a)*6);
+          spawnLightningBolt3D(new THREE.Vector3(tp.x, 22, tp.z), tp, 0xc084fc, 0.35, 1.1);
+          spawnBurst3D(tp, 0xfef08a, 14, 14, 'star');
+        }
+        if (game.boss.active) damageBoss(140, 2, '⚡ 雷公怒吼');
+        else { for (let i = game.slimes.length - 1; i >= 0; i--) damageSlime(i, 120, 2); }
+      } else {
+        showPhysBanner(`🔊【真言·声波狮吼】实测声浪 ${hw.sound || 880} · 震碎 ${cleared} 弹幕！`, 'linear-gradient(135deg, #0284c7, #06b6d4)');
+      }
+      spawnFloat3D(new THREE.Vector3(game.player.x, 3.5, game.player.z), `🔊 声波狮吼！(清弹幕 ${cleared})`, '#0284c7', 22);
+    }
+
+    function triggerTableSlam() {
+      if (!game.running) return;
+      if (game.stage === 2 && !shrines[2].unlocked && Math.hypot(game.player.x - shrines[2].pos.x, game.player.z - shrines[2].pos.z) < 6.5) {
+        unlockCrystal(2);
+      }
+      game.stats.tableSlams++; game.camShake = 0.95;
+      playSfx('shieldBreak'); sendGrove('HIT');
+      spawnEarthSpikes3D(new THREE.Vector3(game.player.x, 0, game.player.z), 0xf59e0b);
+      spawnShockwave3D(new THREE.Vector3(game.player.x, 0.8, game.player.z), 0xf59e0b, 16);
+      showPhysBanner(`💥【怒意·拍桌地裂】震动峰值 ${hw.shake || 760} mg！`, 'linear-gradient(135deg, #ea580c, #f59e0b)');
+      if (game.boss.active && game.boss.armorShield > 0) {
+        game.boss.armorShield = 0; bossShieldMesh.visible = false;
+        game.boss.stunUntil = performance.now() + 2800;
+        hideCrisis();
+        spawnBurst3D(bossGroup.position, 0xffffff, 55, 22, 'star');
+        spawnFloat3D(bossGroup.position, '💥 拍桌碎盾！BOSS 眩晕！', '#f59e0b', 26);
+      } else if (game.boss.active) {
+        damageBoss(75, game.player.elem, '💥 地裂冲击');
+      } else {
+        for (let i = game.slimes.length - 1; i >= 0; i--) {
+          if (Math.hypot(game.slimes[i].x - game.player.x, game.slimes[i].z - game.player.z) < 9.5) {
+            damageSlime(i, 95, game.player.elem);
+          }
+        }
+      }
+    }
+
+    function triggerUltimate() {
+      if (!game.running || game.player.energy < 100) return;
+      game.player.energy = 0;
+      for (const bl of game.bBullets) scene.remove(bl.mesh);
+      game.bBullets = []; game.camShake = 1.35;
+      playSfx('ult'); sendWio('FX:ULT'); sendGrove('ULT');
+      // 5 道天降彩虹星陨光柱 + 三重星环扩散！
+      const center = game.boss.active ? bossGroup.position : new THREE.Vector3(game.player.x, 0, game.player.z - 6);
+      const colors = [0xff5722, 0xfacc15, 0x06b6d4, 0xa855f7, 0xec4899];
+      for (let i = 0; i < 5; i++) {
+        const a = (Math.PI * 2 / 5) * i;
+        const p = new THREE.Vector3(center.x + Math.cos(a) * 3.5, 0, center.z + Math.sin(a) * 3.5);
+        spawnLightPillar3D(p, colors[i], 1.8, 28, 0.85);
+        spawnBurst3D(new THREE.Vector3(p.x, 2, p.z), colors[i], 18, 18);
+      }
+      spawnShockwave3D(center, 0xa855f7, 30);
+      setTimeout(() => spawnShockwave3D(center, 0xfacc15, 24), 120);
+      if (game.boss.active) damageBoss(340, game.boss.weakness, '🌟 星陨终极必杀');
+      else { for (let i = game.slimes.length - 1; i >= 0; i--) damageSlime(i, 240, game.player.elem); }
+    }
+
+    // 本地静态托管（如 GitHub Pages）兜底 AI 台词引擎，确保零后端也能实时语音嘲讽
+    function localFallbackTaunt(eventType, weakIdx, bossHp) {
+      const wName = (ELEMENTS[weakIdx] && ELEMENTS[weakIdx].name) || '烈焰';
+      const bank = {
+        start: ['哼，小小星辰法师也敢闯进我的圣殿？看招！', '欢迎来到终极决战，让我看看你的魔法有几分火候！'],
+        evolve: [`护盾重构完成！现在只有${wName}魔法才能伤到我！`, `我已经识破你的套路了！快切换${wName}属性来接招吧！`],
+        laser: ['光影审判即将降临！快按住 Shift 或捂住光敏藏进暗影里！'],
+        shield: ['魔法护盾已展开！快按 Q 键或大力拍桌震碎我的护盾！'],
+        sonic: ['可恶的金色共鸣声波！竟然震散了我的弹幕！'],
+        lowhp: [`核心魔力仅剩 ${bossHp}%！不可能，我可是皇冠大魔王，绝不认输！`],
+      };
+      const arr = bank[eventType] || bank.evolve;
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    async function requestBossTaunt(eventType) {
+      const mostUsed = game.elemUsage.indexOf(Math.max(...game.elemUsage));
+      const bossHp = Math.round((game.boss.hp / game.boss.maxHp) * 100);
+      try {
+        const resp = await fetch('/api/boss-taunt', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ eventType, bossWeakness: game.boss.weakness, playerMostUsedElem: mostUsed, phase: game.boss.phase, bossHp, aiConfig }),
+        });
+        if (!resp.ok) throw new Error('static-host');
+        const data = await resp.json();
+        if (data.text) { speakStory(data.text, '👑 皇冠大魔王'); return; }
+      } catch {}
+      speakStory(localFallbackTaunt(eventType, game.boss.weakness, bossHp), '👑 皇冠大魔王');
+    }
+
+    function damageBoss(baseDmg, elem, label = '') {
+      const b = game.boss;
+      if (b.armorShield > 0) { spawnFloat3D(bossGroup.position, '🛡️ 护盾免疫！快拍桌震碎！', '#fff', 18); return; }
+      const isCrit = elem === b.weakness;
+      const dmg = Math.round(baseDmg * (isCrit ? 2.2 : 1.0));
+      b.hp = Math.max(0, b.hp - dmg);
+      game.stats.totalDamage += dmg; game.combo++;
+      if (game.combo > game.maxCombo) game.maxCombo = game.combo;
+      game.marks = Math.min(12, game.marks + 1);
+      game.player.energy = Math.min(100, game.player.energy + (isCrit ? 7 : 3.5));
+
+      spawnFloat3D(bossGroup.position.clone().add(new THREE.Vector3((Math.random()-0.5)*3, 1.5, 0)), `${label ? label + ' ' : ''}${isCrit ? 'CRIT! ' : ''}-${dmg}`, isCrit ? '#f59e0b' : ELEMENTS[elem].css, isCrit ? 25 : 18);
+      spawnBurst3D(bossGroup.position, ELEMENTS[elem].hex, isCrit ? 16 : 8, 14);
+
+      const pct = (b.hp / b.maxHp) * 100;
+      if (pct <= 66 && b.phase === 1) { b.phase = 2; evolveBoss(); }
+      else if (pct <= 33 && b.phase === 2) { b.phase = 3; evolveBoss(); requestBossTaunt('lowhp'); }
+      if (b.hp <= 0) finishGame(true);
+    }
+
+    function evolveBoss() {
+      const b = game.boss;
+      const opts = [0, 1, 2].filter(e => e !== game.player.elem);
+      b.weakness = opts[Math.floor(Math.random() * opts.length)];
+      updateBossUI(); sendWio(`ALERT:WEAK->${ELEMENTS[b.weakness].en}`); sendGrove('WARN');
+      requestBossTaunt('evolve');
+    }
+
+    function updateBossUI() {
+      const w = ELEMENTS[game.boss.weakness];
+      const badge = document.getElementById('weakBadge');
+      badge.textContent = `弱点：${w.icon} ${w.name} 2.2x`; badge.style.background = w.css;
+      document.getElementById('phaseTxt').textContent = `[PHASE ${game.boss.phase}]`;
+      bossCoreMat.color.setHex(w.hex); bossCoreMat.emissive.setHex(w.hex);
+    }
+
+    function showCrisis(msg, wioMsg) {
+      const el = document.getElementById('crisisToast');
+      el.textContent = msg; el.style.display = 'block';
+      sendWio(`ALERT:${wioMsg}`); sendGrove('WARN');
+    }
+    function hideCrisis() { document.getElementById('crisisToast').style.display = 'none'; }
+
+    function syncHw() {
+      const p = game.player, b = game.boss;
+      const bPct = Math.round((b.hp / b.maxHp) * 100);
+      sendWio(`STATE:${p.elem},${Math.round(p.hp)},${bPct},${Math.round(p.energy)},${game.combo}`);
+      sendGrove(`HP:${bPct}`);
+    }
+
+    function damagePlayer(dmg) {
+      const p = game.player;
+      p.hp = Math.max(0, p.hp - dmg); p.invulnUntil = performance.now() + 750;
+      game.combo = 0; game.camShake = 0.8;
+      playSfx('hurt'); sendWio('FX:HURT'); sendGrove('HIT');
+      const hf = document.getElementById('hurtFlash');
+      hf.style.opacity = '1'; setTimeout(() => hf.style.opacity = '0', 180);
+      spawnFloat3D(new THREE.Vector3(p.x, 3.0, p.z), `-${dmg} HP`, '#ef4444', 22);
+      if (p.hp <= 0) finishGame(false);
+    }
+
+    function startGame() {
+      ensureAudio(); startBgm();
+      document.getElementById('startModal').classList.add('hidden');
+      document.getElementById('reportModal').classList.add('hidden');
+      document.getElementById('bossBarCard').classList.remove('show');
+      hideCrisis();
+
+      for (const bl of game.pBullets) scene.remove(bl.mesh);
+      for (const bl of game.bBullets) scene.remove(bl.mesh);
+      game.pBullets = []; game.bBullets = [];
+
+      game.running = true; game.startTime = performance.now();
+      game.stage = 1; game.mailRead = false; game.crystals = 0; game.bridge2Open = false;
+      mbBeacon.visible = true;
+      bridge2.visible = true;
+      shrines.forEach((s, i) => { s.unlocked = false; s.gem.scale.setScalar(1); document.getElementById('cPill' + i).classList.remove('got'); });
+
+      game.player = { x: 0, z: 38, facing: Math.PI, hp: 100, maxHp: 100, elem: game.player.elem, energy: 30, shadow: false, dashUntil: 0, invulnUntil: 0 };
+      game.boss = { active: false, x: 0, y: 4.6, z: -40, hp: 2200, maxHp: 2200, weakness: 0, phase: 1, armorShield: 0, stunUntil: 0, laserState: 'idle', laserTimer: 0, nextFireAt: 0, nextEvolveAt: 0, nextSpecialAt: 0 };
+      bossShieldMesh.visible = false; laserBeam.material.opacity = 0;
+      game.marks = 0; game.combo = 0; game.maxCombo = 0; game.elemUsage = [0, 0, 0];
+      game.stats = { swings: 0, sonicBlasts: 0, shadowDodges: 0, tableSlams: 0, detonates: 0, slimesKilled: 0, totalDamage: 0 };
+
+      spawnSlimes();
+      document.getElementById('stageBadge').textContent = '第 1 章 / 晨曦海畔小镇';
+      document.getElementById('questText').textContent = '推 Wio 摇杆跑向【红色邮筒】，拧蓝色板子旋钮转视角，按白按键取信！';
+      speakStory('欢迎来到星辰海畔自由岛！推白色屏幕的蓝色摇杆跑图，拧蓝色板子的黑旋钮可以360度转视角，快去红色邮筒按白按键取信吧！');
+      syncHw();
+    }
+
+    async function finishGame(victory) {
+      game.running = false;
+      hideCrisis(); laserBeam.material.opacity = 0;
+      const durationSec = Math.max(1, Math.round((performance.now() - game.startTime) / 1000));
+      if (victory) sendGrove('WIN');
+
+      document.getElementById('repTitleTop').textContent = victory ? '🏆 冒险通关！浮空群岛重归和平！' : '💀 法力枯竭！再接再厉！';
+      document.getElementById('repRank').textContent = '...';
+      document.getElementById('reportModal').classList.remove('hidden');
+
+      const s = { ...game.stats, victory, durationSec, maxCombo: game.maxCombo };
+      document.getElementById('repGrid').innerHTML = `
+        <div class="stat-cell">冒险用时<b>${durationSec}s</b></div>
+        <div class="stat-cell">击败史莱姆<b>${s.slimesKilled}只</b></div>
+        <div class="stat-cell">挥杖施法<b>${s.swings}次</b></div>
+        <div class="stat-cell">声波狮吼<b>${s.sonicBlasts}次</b></div>
+        <div class="stat-cell">暗影躲避<b>${s.shadowDodges}次</b></div>
+        <div class="stat-cell">拍桌碎盾<b>${s.tableSlams}次</b></div>
+      `;
+      let rep = null;
+      try {
+        const resp = await fetch('/api/battle-report', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ stats: s, aiConfig }),
+        });
+        if (resp.ok) rep = await resp.json();
+      } catch {}
+      if (!rep) {
+        const rank = victory ? (durationSec <= 60 ? 'S+' : 'S') : (s.totalDamage >= 800 ? 'A' : 'B');
+        const title = s.sonicBlasts >= 3 ? '星辰狮吼大魔导师' : (s.tableSlams >= 2 ? '深海破盾战神' : (victory ? '紫翼星辰大魔导师' : '星海见习法师'));
+        const comment = victory
+          ? `华丽通关！你在 ${durationSec} 秒内击败了皇冠大魔王，施法 ${s.swings} 次、最高 ${s.maxCombo} 连击。暗夜紫晶恶魔大翼为你加冕！`
+          : `虽败犹荣！本次共造成 ${s.totalDamage} 点伤害，善用 R 键恶魔翼起飞、Shift 隐身与 Q 键破盾，下次必胜！`;
+        rep = { rank, title, comment };
+      }
+      document.getElementById('repRank').textContent = rep.rank || 'S+';
+      document.getElementById('repBadge').textContent = `称号：${rep.title || '星辰大魔导师'}`;
+      document.getElementById('repComment').textContent = rep.comment || '';
+      speakStory(victory ? `太厉害了！你获得了${rep.rank}级称号，${rep.title}！` : `别灰心，重新调整元素再来挑战吧！`);
+    }
+
+    // 实时圆形小地图绘制（整座蔚蓝海畔自由岛！）
+    const mmCanvas = document.getElementById('minimapCanvas');
+    const mmCtx = mmCanvas.getContext('2d');
+    function drawMinimap() {
+      mmCtx.clearRect(0, 0, 148, 148);
+      const mapX = (wx) => 74 + wx * 1.15;
+      const mapY = (wz) => 74 + wz * 1.15;
+
+      // 蔚蓝海域与整座绿岛
+      mmCtx.fillStyle = 'rgba(2, 132, 199, 0.55)';
+      mmCtx.fillRect(0, 0, 148, 148);
+      mmCtx.fillStyle = 'rgba(74, 222, 128, 0.65)';
+      mmCtx.beginPath(); mmCtx.arc(74, 74, ISLAND_R * 1.15, 0, Math.PI * 2); mmCtx.fill();
+      mmCtx.strokeStyle = 'rgba(253, 230, 138, 0.85)'; mmCtx.lineWidth = 3; mmCtx.stroke();
+
+      // 邮筒红点
+      if (!game.mailRead) {
+        mmCtx.fillStyle = '#ef4444';
+        mmCtx.beginPath(); mmCtx.arc(mapX(mailboxGroup.position.x), mapY(mailboxGroup.position.z), 4, 0, Math.PI * 2); mmCtx.fill();
+      }
+      // 水晶石碑黄点
+      for (const s of shrines) {
+        if (s.unlocked) continue;
+        mmCtx.fillStyle = '#facc15';
+        mmCtx.beginPath(); mmCtx.arc(mapX(s.pos.x), mapY(s.pos.z), 3.8, 0, Math.PI * 2); mmCtx.fill();
+      }
+      // 史莱姆橙点
+      mmCtx.fillStyle = '#fb923c';
+      for (const sl of game.slimes) {
+        mmCtx.beginPath(); mmCtx.arc(mapX(sl.x), mapY(sl.z), 2.5, 0, Math.PI * 2); mmCtx.fill();
+      }
+      // 北岸 BOSS 皇冠红点
+      mmCtx.fillStyle = '#ef4444';
+      mmCtx.beginPath(); mmCtx.arc(mapX(game.boss.x), mapY(game.boss.z), 5, 0, Math.PI * 2); mmCtx.fill();
+      // 主角蓝白点
+      mmCtx.fillStyle = '#38bdf8';
+      mmCtx.strokeStyle = '#fff'; mmCtx.lineWidth = 2;
+      mmCtx.beginPath(); mmCtx.arc(mapX(game.player.x), mapY(game.player.z), 4.5, 0, Math.PI * 2); mmCtx.fill(); mmCtx.stroke();
+    }
+
+    // 360° 自由旋转电影低机位相机（平视海滨长街、发光橱窗与夕阳海平线！）
+    let camYaw = 0;       // 0 表示朝北（-Z）
+    let camPitch = 0.22;  // 电影感低机位平视仰角
+    let camDist = 8.4;
+    let isDraggingCam = false;
+    let mouseMovedDist = 0;
+    let mouseDownBtn = 0;
+    let lastMouseX = 0, lastMouseY = 0;
+
+    // 鼠标全功能交互：左键轻点施法 / 按住拖拽 360° 旋转视角 / 右键轻点 720° 星光前滚翻 / 滚轮缩放镜头
+    canvas3d.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas3d.addEventListener('mousedown', (e) => {
+      if (e.button === 0 || e.button === 2) {
+        isDraggingCam = true;
+        mouseDownBtn = e.button;
+        mouseMovedDist = 0;
+        lastMouseX = e.clientX; lastMouseY = e.clientY;
+      }
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (!isDraggingCam) return;
+      isDraggingCam = false;
+      if (!game.running) return;
+      // 轻点（拖动距离 <= 6px）视为战斗施法 / 翻滚冲刺
+      if (mouseMovedDist <= 6) {
+        if (mouseDownBtn === 0) {
+          pulseHwTag('hwTagSwing', 300);
+          castSpell(true, 1.15);
+        } else if (mouseDownBtn === 2) {
+          pulseHwTag('hwTagDash', 420);
+          triggerDash();
+        }
+      }
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!isDraggingCam) return;
+      const dx = e.clientX - lastMouseX;
+      const dy = e.clientY - lastMouseY;
+      mouseMovedDist += Math.hypot(dx, dy);
+      if (mouseMovedDist > 4) {
+        pulseHwTag('hwTagRot', 260);
+        camYaw -= dx * 0.0065;
+        camPitch = Math.max(0.16, Math.min(1.05, camPitch + dy * 0.005));
+      }
+      lastMouseX = e.clientX; lastMouseY = e.clientY;
+    });
+    canvas3d.addEventListener('wheel', (e) => {
+      pulseHwTag('hwTagRot', 260);
+      camDist = Math.max(7.5, Math.min(24, camDist + e.deltaY * 0.01));
+    }, { passive: true });
+
+    // =========================================================================
+    // 6. 60 FPS 主渲染与跑图/解谜/打怪/BOSS 综合循环
+    // =========================================================================
+    let lastMs = performance.now();
+    const bBulletGeo = new THREE.SphereGeometry(0.45, 12, 12);
+    const bBulletMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 1.5 });
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastMs) / 1000);
+      lastMs = now;
+      const t = now * 0.001;
+
+      // 深海水母游动与 200 颗海底气泡不断上升动画！
+      if (level2CandyGroup.visible) {
+        for (const cb of candyBalloons) {
+          cb.mesh.position.y = cb.baseY + Math.sin(t * 2.2 + cb.phase) * 1.1;
+          cb.mesh.scale.set(1 + Math.sin(t * 4 + cb.phase) * 0.08, 1 - Math.sin(t * 4 + cb.phase) * 0.08, 1 + Math.sin(t * 4 + cb.phase) * 0.08);
+        }
+        const bArr = bubbleGeo.attributes.position.array;
+        for (let i = 0; i < bubbleCount; i++) {
+          bArr[i * 3 + 1] += 2.6 * dt;
+          if (bArr[i * 3 + 1] > 24) bArr[i * 3 + 1] = 0.2;
+        }
+        bubbleGeo.attributes.position.needsUpdate = true;
+      }
+
+      // 🕊️ 《光·遇》云野白鸟群翱翔 + 光之翼旋转收集检测
+      for (const bd of skyBirds) {
+        bd.ang += bd.spd * dt;
+        bd.group.position.set(Math.cos(bd.ang) * bd.rad, bd.y + Math.sin(t * 2 + bd.phase) * 1.4, Math.sin(bd.ang) * bd.rad);
+        bd.group.rotation.y = -bd.ang;
+        const flap = Math.sin(t * 9 + bd.phase) * 0.45;
+        bd.wL.rotation.z = flap; bd.wR.rotation.z = -flap;
+      }
+      for (const wl of wingedLights) {
+        if (wl.collected) continue;
+        wl.group.rotation.y += dt * 1.8;
+        wl.group.position.y = 1.6 + Math.sin(t * 3.2 + wl.x) * 0.35;
+        if (game.running && Math.hypot(game.player.x - wl.x, game.player.z - wl.z) < 3.0) {
+          wl.collected = true;
+          wl.group.visible = false;
+          game.player.wingBonus = (game.player.wingBonus || 0) + 800;
+          game.player.energy = Math.min(100, game.player.energy + 20);
+          playSfx('pickup'); sendGrove('HIT');
+          spawnLightPillar3D(new THREE.Vector3(wl.x, 0, wl.z), 0xfef08a, 1.6, 24, 0.9);
+          spawnBurst3D(new THREE.Vector3(wl.x, 2, wl.z), 0xfef08a, 30, 14, 'star');
+          showPhysBanner('🕊️ 收集【光之翼】！大招能量 +20% · 滑翔时间延长！', 'linear-gradient(135deg, #f59e0b, #fbbf24)');
+        }
+      }
+
+      // 海面波光流动、大风车旋转、云海与阳光微尘动画
+      waterTex.offset.x += dt * 0.018;
+      waterTex.offset.y += dt * 0.012;
+      sunDust.rotation.y += dt * 0.025;
+      windmillBlades.rotation.z -= dt * 1.2;
+      for (const c of clouds) { c.a += c.spd * dt; c.g.position.x = Math.cos(c.a) * c.r; c.g.position.z = Math.sin(c.a) * c.r; }
+      mbBeacon.rotation.y += dt * 2.5; mbBeacon.position.y = 3.8 + Math.sin(t * 4) * 0.25;
+      for (const s of shrines) { s.gem.rotation.y += dt * 2.0; s.gem.position.y = 3.8 + Math.sin(t * 3 + s.id) * 0.22; }
+      if (game.bridge2Open) bridge2.visible = false;
+
+      const p = game.player, b = game.boss;
+      bossCrown.position.y = 2.65 + Math.sin(t * 3.5) * 0.2;
+      bossWingL.rotation.z = 0.25 + Math.sin(t * 5) * 0.18;
+      bossWingR.rotation.z = -0.25 - Math.sin(t * 5) * 0.18;
+      bossShieldMesh.rotation.y -= dt * 0.9;
+      wandCrystal.rotation.y += dt * 3;
+      if (game.wandRecoil > 0) game.wandRecoil = Math.max(0, game.wandRecoil - dt * 5);
+      wandGroup.position.z = -0.35 - game.wandRecoil * 0.7;
+
+      if (game.running) {
+        // 1) 暗影隐身 + 检查暗影石碑解谜（现场光线 L≈749，手一捂即 <260 秒进暗影！）
+        p.shadow = (hw.groveConnected && hw.light < 260) || !!keys['ShiftLeft'] || !!keys['ShiftRight'];
+        document.getElementById('shadowVignette').classList.toggle('active', p.shadow);
+        robeMat.transparent = p.shadow; robeMat.opacity = p.shadow ? 0.35 : 1.0;
+        if (game.stage === 2 && p.shadow && !shrines[0].unlocked && Math.hypot(p.x - shrines[0].pos.x, p.z - shrines[0].pos.z) < 6.0) {
+          unlockCrystal(0);
+        }
+
+        // 2) 相对当前 360° 镜头朝向的丝滑自由跑图移动！
+        let inX = hw.dx, inZ = hw.dy;
+        if (keys['KeyA']) inX -= 1;
+        if (keys['KeyD']) inX += 1;
+        if (keys['KeyW']) inZ -= 1;
+        if (keys['KeyS']) inZ += 1;
+        // 方向键左右可微调视角旋转
+        if (keys['ArrowLeft'])  camYaw += dt * 2.1;
+        if (keys['ArrowRight']) camYaw -= dt * 2.1;
+        if (keys['ArrowUp'])    inZ -= 1;
+        if (keys['ArrowDown'])  inZ += 1;
+
+        const isDashing = now < p.dashUntil;
+        if (isDashing) {
+          // 🌀 远距离 720° 前空翻星光冲刺（即使不推摇杆也会自动向前高速滚出约 15 米！）
+          const dashSpd = 38;
+          const nx = p.x + (p.dashDirX || 0) * dashSpd * dt;
+          const nz = p.z + (p.dashDirZ || -1) * dashSpd * dt;
+          if (isWalkable(nx, p.z)) p.x = nx;
+          if (isWalkable(p.x, nz)) p.z = nz;
+          const prog = Math.min(1, (now - (p.dashStart || now)) / 420);
+          playerModelSlot.rotation.x = -prog * Math.PI * 4; // 高速前滚翻 2 整圈 (720°)！
+          // 沿途洒出密集耀眼青白星芒流光残影！
+          spawnBurst3D(new THREE.Vector3(p.x, playerGroup.position.y + 1.2, p.z), Math.random() < 0.5 ? 0x38bdf8 : 0xffffff, 2, 7, 'star');
+          if (Math.random() < 0.35) spawnShockwave3D(new THREE.Vector3(p.x, playerGroup.position.y + 0.5, p.z), 0x38bdf8, 5);
+        } else {
+          playerModelSlot.rotation.x *= 0.72; // 滚完瞬间丝滑回正！
+        }
+
+        if (!isDashing && (inX !== 0 || inZ !== 0)) {
+          const len = Math.hypot(inX, inZ);
+          const nxIn = inX / len, nzIn = inZ / len;
+          // 将输入按 camYaw 旋转到世界坐标系
+          const cosY = Math.cos(camYaw), sinY = Math.sin(camYaw);
+          const wx = nxIn * cosY + nzIn * sinY;
+          const wz = -nxIn * sinY + nzIn * cosY;
+
+          const spd = 14.5 * (p.shadow ? 0.8 : 1.0);
+          const nx = p.x + wx * spd * dt;
+          const nz = p.z + wz * spd * dt;
+          if (isWalkable(nx, p.z)) p.x = nx;
+          if (isWalkable(p.x, nz)) p.z = nz;
+          p.facing = Math.atan2(wx, wz);
+          playerGroup.rotation.y = p.facing + Math.PI;
+          // 奔跑时的可爱弹跳摇摆 + 脚下扬起柔和白色小烟尘
+          playerGroup.rotation.z = Math.sin(t * 14) * 0.09;
+          p.runBounce = Math.abs(Math.sin(t * 14)) * 0.36;
+          if (Math.random() < 0.25 && !(p.floatUntil && now < p.floatUntil)) {
+            spawnBurst3D(new THREE.Vector3(p.x, 0.2, p.z), 0xffffff, 1, 2.2, 'glow');
+          }
+          // 🎮 免鼠标自动追尾视角：用摇杆左右转向跑图时，镜头自动柔和旋转跟随！
+          if (!isDraggingCam && !b.active && Math.abs(inX) > 0.2) {
+            camYaw -= inX * dt * 0.85;
+          }
+        } else if (!isDashing) {
+          playerGroup.rotation.z *= 0.85;
+          p.runBounce = Math.sin(t * 4.2) * 0.1;
+        }
+        // 🎛️ 若已连接 Grove 旋钮，则丝滑跟随实体旋钮角度实现 360° 自由电影云台转视角！
+        if (hw.groveConnected && hw.hasRotYaw && !isDraggingCam) {
+          let rDiff = hw.rotTargetYaw - camYaw;
+          while (rDiff > Math.PI) rDiff -= Math.PI * 2;
+          while (rDiff < -Math.PI) rDiff += Math.PI * 2;
+          camYaw += rDiff * Math.min(1, dt * 8.0);
+        } else if (b.active && !isDraggingCam) {
+          // 未连旋钮时，BOSS 战自动锁定正对 BOSS
+          const bossYaw = Math.atan2(p.x - b.x, p.z - b.z);
+          let diff = bossYaw - camYaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          camYaw += diff * Math.min(1, dt * 3.5);
+        }
+
+        // 3) 动态金色路标指引（永远指向当前主线目标！）
+        let goalPos = mailboxGroup.position.clone();
+        if (game.mailRead) {
+          const nextShrine = shrines.find(s => !s.unlocked);
+          if (nextShrine) goalPos.copy(nextShrine.pos);
+          else goalPos.set(0, 0, -36);
+        }
+        for (let i = 0; i < guideDots.length; i++) {
+          const frac = ((i + (t * 1.4) % 1) / guideDots.length);
+          const gx = p.x + (goalPos.x - p.x) * frac;
+          const gz = p.z + (goalPos.z - p.z) * frac;
+          guideDots[i].position.set(gx, 0.25 + Math.sin(t * 5 + i) * 0.08, gz);
+          guideDots[i].visible = !b.active;
+        }
+
+        // 4) 交互提示检测（邮筒 / 3座石碑）
+        const promptEl = document.getElementById('interactPrompt');
+        let pText = '';
+        if (!game.mailRead && Math.hypot(p.x - mailboxGroup.position.x, p.z - mailboxGroup.position.z) < 4.5) {
+          pText = '📮 按下蓝色板子【左下角白按键】打开红色魔法邮筒！';
+        } else if (game.stage === 2) {
+          for (const s of shrines) {
+            if (!s.unlocked && Math.hypot(p.x - s.pos.x, p.z - s.pos.z) < 6.0) { pText = s.hint; break; }
+          }
+        }
+        if (pText) { promptEl.textContent = pText; promptEl.style.display = 'block'; }
+        else promptEl.style.display = 'none';
+
+        // 5) 自由跑入北岸天空圣殿广场直接触发 BOSS 战（无论集齐水晶与否，跑过去就能随时开战！）
+        if (!b.active && p.z < -23) {
+          b.active = true; game.stage = 3;
+          b.nextFireAt = now + 1400; b.nextEvolveAt = now + 14000; b.nextSpecialAt = now + 9000;
+          document.getElementById('bossBarCard').classList.add('show');
+          document.getElementById('questText').textContent = '决战皇冠小猫大魔王！拧旋钮切弱点，全传感器结印击败它！';
+          updateBossUI();
+          requestBossTaunt('start');
+        }
+
+        // 6) 史莱姆小怪 AI（一蹦一蹦追击玩家）
+        for (const s of game.slimes) {
+          const dist = Math.hypot(p.x - s.x, p.z - s.z);
+          if (dist < 13 && dist > 1.3) {
+            const ang = Math.atan2(p.x - s.x, p.z - s.z);
+            const nx = s.x + Math.sin(ang) * 3.6 * dt;
+            const nz = s.z + Math.cos(ang) * 3.6 * dt;
+            if (Math.hypot(nx, nz) < 14.5) { s.x = nx; s.z = nz; }
+          }
+          s.group.position.set(s.x, Math.abs(Math.sin(t * 5 + s.phase)) * 0.65, s.z);
+          if (!p.shadow && now >= p.invulnUntil && dist < 1.5 && now >= s.nextHit) {
+            s.nextHit = now + 1100;
+            damagePlayer(7);
+          }
+        }
+
+        // 7) 最终 BOSS 战逻辑
+        if (b.active) {
+          if (now >= b.stunUntil) { b.x = Math.sin(t * 0.85 * b.phase) * 9.0; b.y = 4.8 + Math.sin(t * 2.2) * 0.55; }
+          if (now >= b.nextEvolveAt) { b.nextEvolveAt = now + 15000; evolveBoss(); }
+
+          if (b.laserState === 'idle' && b.armorShield === 0 && now >= b.nextSpecialAt && now >= b.stunUntil) {
+            b.nextSpecialAt = now + (b.phase === 3 ? 11000 : 14000);
+            if (Math.random() < 0.58) {
+              b.laserState = 'charging'; b.laserTimer = 3.2;
+              showCrisis('⚠️ 灭世光柱蓄力中！快捂住光敏电阻进入【暗影隐身】！', 'WARN:COVER LIGHT!');
+              requestBossTaunt('laser');
+            } else {
+              b.armorShield = 1; bossShieldMesh.visible = true;
+              showCrisis('🛡️ 量子护盾展开！快大力【拍桌子/摇晃 Grove 祭坛】震碎！', 'WARN:SLAM TABLE!');
+              requestBossTaunt('shield');
+            }
+          }
+
+          if (b.laserState === 'charging') {
+            b.laserTimer -= dt;
+            laserBeam.position.set(b.x, 3.0, -34);
+            laserBeam.scale.set(0.18, 1, 0.18);
+            laserBeam.material.opacity = 0.25 + Math.abs(Math.sin(t * 18)) * 0.35;
+            if (b.laserTimer <= 0) {
+              b.laserState = 'firing'; b.laserTimer = 1.05; game.camShake = 1.1; playSfx('ult');
+              laserBeam.scale.set(1.6, 1, 1.6); laserBeam.material.opacity = 0.85;
+              if (p.shadow || now < p.invulnUntil) {
+                game.stats.shadowDodges++;
+                spawnFloat3D(new THREE.Vector3(p.x, 3.5, p.z), '🌑 暗影结界完美躲避！反伤 BOSS！', '#c084fc', 24);
+                damageBoss(110, b.weakness, '🌑 暗影反击');
+              } else damagePlayer(22);
+            }
+          } else if (b.laserState === 'firing') {
+            b.laserTimer -= dt; laserBeam.material.opacity = Math.max(0, b.laserTimer * 0.85);
+            if (b.laserTimer <= 0) { b.laserState = 'idle'; laserBeam.material.opacity = 0; hideCrisis(); }
+          }
+
+          if (now >= b.nextFireAt && now >= b.stunUntil && b.laserState === 'idle') {
+            b.nextFireAt = now + (b.phase === 1 ? 1450 : (b.phase === 2 ? 1100 : 850));
+            const count = b.phase === 1 ? 5 : (b.phase === 2 ? 7 : 9);
+            const aim = Math.atan2(p.x - b.x, p.z - b.z);
+            for (let i = 0; i < count; i++) {
+              const ang = aim + (i - (count - 1) / 2) * 0.22;
+              const mesh = new THREE.Mesh(bBulletGeo, bBulletMat);
+              mesh.position.set(b.x, 1.6, b.z + 1.5); scene.add(mesh);
+              const spd = 11.5 + b.phase * 2.2;
+              game.bBullets.push({ mesh, vel: new THREE.Vector3(Math.sin(ang)*spd, 0, Math.cos(ang)*spd), life: 3.4 });
+            }
+          }
+          document.getElementById('bossHpFill').style.width = ((b.hp / b.maxHp) * 100) + '%';
+        }
+
+        // 8) 玩家飞弹碰撞（史莱姆 & BOSS）+ 飞行尾迹粒子
+        for (let i = game.pBullets.length - 1; i >= 0; i--) {
+          const bl = game.pBullets[i];
+          bl.mesh.position.addScaledVector(bl.vel, dt);
+          if (bl.elem === 0) bl.mesh.rotation.x += dt * 12;
+          bl.life -= dt;
+          if (Math.random() < 0.55) {
+            spawnBurst3D(bl.mesh.position, bl.elem === 0 ? 0xfacc15 : 0x67e8f9, 1, 3);
+          }
+          let hit = false;
+          for (let j = game.slimes.length - 1; j >= 0; j--) {
+            if (Math.hypot(bl.mesh.position.x - game.slimes[j].x, bl.mesh.position.z - game.slimes[j].z) < 1.45) {
+              damageSlime(j, bl.dmg, bl.elem); hit = true; break;
+            }
+          }
+          if (!hit && b.active && bl.mesh.position.distanceTo(bossGroup.position) < 3.4) {
+            damageBoss(bl.dmg, bl.elem); hit = true;
+          }
+          if (hit || bl.life <= 0) { scene.remove(bl.mesh); game.pBullets.splice(i, 1); }
+        }
+
+        // 9) BOSS 弹幕碰撞
+        for (let i = game.bBullets.length - 1; i >= 0; i--) {
+          const bl = game.bBullets[i];
+          bl.mesh.position.addScaledVector(bl.vel, dt); bl.life -= dt;
+          if (!p.shadow && now >= p.invulnUntil && Math.hypot(bl.mesh.position.x - p.x, bl.mesh.position.z - p.z) < 1.35) {
+            damagePlayer(10); scene.remove(bl.mesh); game.bBullets.splice(i, 1); continue;
+          }
+          if (bl.life <= 0) { scene.remove(bl.mesh); game.bBullets.splice(i, 1); }
+        }
+
+        document.getElementById('playerHpFill').style.width = ((p.hp / p.maxHp) * 100) + '%';
+        document.getElementById('playerHpTxt').textContent = `${Math.ceil(p.hp)} / ${p.maxHp}`;
+        document.getElementById('energyFill').style.width = p.energy + '%';
+        document.getElementById('energyTxt').textContent = Math.floor(p.energy) + '%';
+        if (now - hw.lastSyncMs > 220) { hw.lastSyncMs = now; syncHw(); }
+        drawMinimap();
+      }
+
+      // 主角周身实时《双人成行》级元素常驻特效动画
+      elemFootRing.rotation.z += dt * 1.6;
+      if (p.elem === 0) {
+        fireOrbitGroup.rotation.y += dt * 2.5;
+        fireOrbitGroup.children.forEach((f, idx) => {
+          const s = 1.2 + Math.sin(t * 12 + idx) * 0.32;
+          f.scale.set(s, s * 1.35, 1);
+        });
+        if (game.running && Math.random() < 0.48) {
+          spawnBurst3D(new THREE.Vector3(p.x + (Math.random()-0.5)*2.0, 0.5, p.z + (Math.random()-0.5)*2.0), Math.random() < 0.5 ? 0xff6d00 : 0xfef08a, 1, 5.5, 'glow');
+        }
+      } else if (p.elem === 1) {
+        iceOrbitGroup.rotation.y -= dt * 1.9;
+        iceOrbitGroup.children.forEach((sh, idx) => { sh.position.y = 1.45 + Math.sin(t * 3.8 + idx) * 0.3; });
+        if (game.running && Math.random() < 0.42) {
+          spawnBurst3D(new THREE.Vector3(p.x + (Math.random()-0.5)*2.6, 3.2, p.z + (Math.random()-0.5)*2.6), 0xe0f2fe, 1, 2.6, 'snow');
+        }
+      } else if (p.elem === 2) {
+        for (let i = 0; i < thunderArcLines.length; i++) {
+          const posAttr = thunderArcLines[i].geometry.attributes.position;
+          const baseA = t * 7 + i * 2.1;
+          for (let k = 0; k < 7; k++) {
+            const ang = baseA + k * 0.65;
+            const rad = 1.4 + (Math.random() - 0.5) * 0.55;
+            posAttr.setXYZ(k, Math.cos(ang) * rad, 0.45 + k * 0.35 + (Math.random() - 0.5) * 0.3, Math.sin(ang) * rad);
+          }
+          posAttr.needsUpdate = true;
+        }
+        if (game.running && Math.random() < 0.38) {
+          spawnBurst3D(new THREE.Vector3(p.x + (Math.random()-0.5)*2.2, 1.5, p.z + (Math.random()-0.5)*2.2), 0xfef08a, 1, 6, 'star');
+        }
+      }
+
+      // 临时 3D 技能特效更新（闪电链、光柱、地裂尖刺、光遇大叫共鸣球）
+      for (let i = tempFx.length - 1; i >= 0; i--) {
+        const fx = tempFx[i];
+        fx.life -= dt;
+        const ratio = Math.max(0, fx.life / fx.maxLife);
+        if (fx.mesh.material) fx.mesh.material.opacity = ratio * (fx.type === 'honkDome' ? 0.55 : 1);
+        if (fx.type === 'pillar') fx.mesh.scale.set(1 + (1 - ratio) * 0.6, 1, 1 + (1 - ratio) * 0.6);
+        if (fx.type === 'spike') fx.mesh.position.y = 1.1 * Math.min(1, ratio * 2.5);
+        if (fx.type === 'honkDome') {
+          const s = 1 + (1 - ratio) * 26;
+          fx.mesh.scale.set(s, s, s);
+        }
+        if (fx.life <= 0) { scene.remove(fx.mesh); tempFx.splice(i, 1); }
+      }
+
+      // 粒子与冲击环
+      for (let i = game.particles3d.length - 1; i >= 0; i--) {
+        const pt = game.particles3d[i];
+        pt.mesh.position.addScaledVector(pt.vel, dt); pt.vel.y -= 18 * dt; pt.life -= dt;
+        pt.mesh.material.opacity = Math.max(0, pt.life / pt.maxLife);
+        if (pt.life <= 0) { scene.remove(pt.mesh); game.particles3d.splice(i, 1); }
+      }
+      for (let i = game.shockwaves.length - 1; i >= 0; i--) {
+        const sw = game.shockwaves[i];
+        sw.scale += dt * 34; sw.mesh.scale.set(sw.scale, sw.scale, 1);
+        sw.mesh.material.opacity = Math.max(0, 1 - sw.scale / sw.maxScale);
+        if (sw.scale >= sw.maxScale) { scene.remove(sw.mesh); game.shockwaves.splice(i, 1); }
+      }
+
+      playerGroup.position.x = p.x;
+      playerGroup.position.z = p.z;
+      // 🌬️ 御风高空腾飞动画（两关全程展开绝美「😈暗夜紫晶·魅影恶魔大翼」！）
+      const isFloating = !!(p.floatUntil && now < p.floatUntil);
+      skyWingGroup.visible = isFloating;
+      p.y = p.y || 0;
+      if (isFloating) {
+        p.y += (13.5 - p.y) * Math.min(1, dt * 4.5);
+        playerGroup.position.y = p.y + Math.sin(t * 5) * 0.55;
+        const wFlap = Math.sin(t * 7.2) * 0.36;
+        pWingL.rotation.z = 0.1 + wFlap;
+        pWingL.rotation.y = 0.26 + wFlap * 0.72;
+        pWingR.rotation.z = -0.1 - wFlap;
+        pWingR.rotation.y = -0.26 - wFlap * 0.72;
+        wingHaloRing.rotation.z += dt * 1.9;
+        wingHaloRing.scale.setScalar(1.0 + Math.sin(t * 6) * 0.1);
+        wingCoreGlow.scale.setScalar(3.8 + Math.sin(t * 9) * 0.55);
+        // 左右翼尖洒出高对比度霓虹紫晶 + 玫瑰绯红星尘瀑布！
+        if (Math.random() < 0.88) {
+          const palette = [0xd946ef, 0xa855f7, 0xf43f5e, 0xf5d0fe];
+          const rCol = palette[Math.floor(Math.random() * palette.length)];
+          spawnBurst3D(new THREE.Vector3(p.x + (Math.random() - 0.5) * 5.2, playerGroup.position.y + 1.6, p.z), rCol, 2, 6, 'star');
+        }
+      } else {
+        p.y += (0 - p.y) * Math.min(1, dt * 5.0);
+        playerGroup.position.y = p.y + (p.runBounce || 0);
+      }
+      playerLight.position.set(p.x, playerGroup.position.y + 2.5, p.z);
+      bossGroup.position.set(b.x, b.y, b.z);
+
+      // 360° 自由旋转流畅镜头跟随（高空御风时自动拉远拉高，航拍俯瞰整座夕阳海岛！）
+      if (game.camShake > 0) game.camShake = Math.max(0, game.camShake - dt * 3.8);
+      const sx = (Math.random() - 0.5) * game.camShake, sy = (Math.random() - 0.5) * game.camShake;
+      if (firstPerson) {
+        playerGroup.visible = false;
+        camera.position.lerp(new THREE.Vector3(p.x + sx, playerGroup.position.y + 2.6 + sy, p.z), 0.25);
+        camera.lookAt(p.x - Math.sin(camYaw) * 16, playerGroup.position.y + 1.5 - Math.sin(camPitch - 0.3) * 8, p.z - Math.cos(camYaw) * 16);
+      } else {
+        playerGroup.visible = true;
+        const activeDist  = isFloating ? 26.0 : camDist;
+        const activePitch = isFloating ? 0.58 : camPitch;
+        const horiz = Math.cos(activePitch) * activeDist;
+        const vert  = Math.sin(activePitch) * activeDist + playerGroup.position.y + 2.2;
+        const targetCam = new THREE.Vector3(
+          p.x + Math.sin(camYaw) * horiz + sx,
+          vert + sy,
+          p.z + Math.cos(camYaw) * horiz
+        );
+        camera.position.lerp(targetCam, isFloating ? 0.08 : 0.14);
+        camera.lookAt(p.x, isFloating ? playerGroup.position.y * 0.35 : 2.0, p.z);
+      }
+
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    document.getElementById('btnWio').onclick = () => connectSerial('wio');
+    document.getElementById('btnGrove').onclick = () => connectSerial('grove');
+    document.getElementById('btnRestart').onclick = () => startGame();
+    document.getElementById('btnCam').onclick = (e) => { firstPerson = !firstPerson; e.currentTarget.textContent = firstPerson ? '🎥 视角: 第一人称' : '🎥 视角: 3D跟随'; };
+    document.getElementById('btnDemo').onclick = () => document.getElementById('demoDock').classList.toggle('show');
+    document.getElementById('btnAudio').onclick = (e) => {
+      audioEnabled = !audioEnabled;
+      e.currentTarget.textContent = audioEnabled ? '🔊 音效BGM' : '🔇 已静音';
+      e.currentTarget.classList.toggle('connected', audioEnabled);
+    };
+    const AI_MODEL_PRESETS = [
+      'Gemini 4 Neon',
+      'Gemini 4 Carbon',
+      'Gemini 4 Argon',
+      'Gemini 4 Hydrogen',
+      'Claude Opus 5.5',
+      'Claude Sonnet 5.5',
+      'GPT-OSS 120B',
+      'deepseek-chat',
+    ];
+
+    function renderAiPresets() {
+      const curModel = (aiConfig && aiConfig.model) || 'deepseek-chat';
+      const badge = document.getElementById('aiSelectedBadge');
+      if (badge) badge.textContent = curModel;
+      ['aiModalPresets', 'modelModalAiList'].forEach((cid) => {
+        const box = document.getElementById(cid);
+        if (!box) return;
+        box.innerHTML = '';
+        AI_MODEL_PRESETS.forEach((m) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'ai-pill' + (curModel === m ? ' selected' : '');
+          btn.textContent = m;
+          btn.onclick = () => selectAiModelPreset(m);
+          box.appendChild(btn);
+        });
+      });
+    }
+
+    function selectAiModelPreset(modelName) {
+      aiConfig.model = modelName;
+      localStorage.setItem('cyber_mage_ai_cfg', JSON.stringify(aiConfig));
+      const inp = document.getElementById('cfgModel');
+      if (inp) inp.value = modelName;
+      renderAiPresets();
+      playSfx('pickup');
+      speakStory(`已切换对话模型为 ${modelName}`, '🤖 AI');
+    }
+
+    function selectPlayerModel(btn, glbPath, label) {
+      document.querySelectorAll('#playerModelGrid .model-opt').forEach((b) => b.classList.remove('selected'));
+      if (btn) btn.classList.add('selected');
+      tryLoadGLB(glbPath, playerModelSlot, 3.1, 0.05, Math.PI);
+      playSfx('pickup');
+      speakStory(`主角外观已切换为${label}！`, '🎭 换装');
+    }
+
+    function selectBossModel(btn, glbPath, label) {
+      document.querySelectorAll('#bossModelGrid .model-opt').forEach((b) => b.classList.remove('selected'));
+      if (btn) btn.classList.add('selected');
+      const sc = glbPath.includes('cat_boss') ? 6.2 : (glbPath.includes('mage') ? 4.8 : 5.4);
+      const yOff = glbPath.includes('mage') ? 0.1 : -2.6;
+      tryLoadGLB(glbPath, bossModelSlot, sc, yOff, 0);
+      playSfx('pickup');
+      speakStory(`本关 BOSS 已变身为${label}！`, '👑 换装');
+    }
+
+    document.getElementById('btnModel').onclick = () => {
+      renderAiPresets();
+      document.getElementById('modelModal').classList.remove('hidden');
+    };
+    document.getElementById('btnAi').onclick = () => {
+      document.getElementById('cfgUrl').value = aiConfig.baseUrl || '';
+      document.getElementById('cfgKey').value = aiConfig.apiKey || '';
+      document.getElementById('cfgModel').value = aiConfig.model || '';
+      renderAiPresets();
+      document.getElementById('aiModal').classList.remove('hidden');
+    };
+    function saveAiCfg() {
+      aiConfig = {
+        baseUrl: document.getElementById('cfgUrl').value.trim() || 'https://api.deepseek.com/v1',
+        apiKey: document.getElementById('cfgKey').value.trim(),
+        model: document.getElementById('cfgModel').value.trim() || 'deepseek-chat',
+      };
+      localStorage.setItem('cyber_mage_ai_cfg', JSON.stringify(aiConfig));
+      renderAiPresets();
+      document.getElementById('aiModal').classList.add('hidden');
+    }
+
+    // ✨ 键鼠/硬件通用：合体共鸣超级爆发技（C 键触发，冷却 2.5 秒）
+    function triggerDualResonance() {
+      if (!game.running) return;
+      const now = performance.now();
+      if (now - (hw.lastComboCastMs || 0) <= 2500) return;
+      hw.lastComboCastMs = now;
+      pulseHwTag('hwTagCombo', 700);
+      const cPos = game.boss.active ? bossGroup.position : new THREE.Vector3(game.player.x, 0, game.player.z - 6);
+      spawnLightPillar3D(cPos, 0xfacc15, 2.8, 28, 0.85);
+      spawnLightningBolt3D(new THREE.Vector3(game.player.x, 2, game.player.z), cPos, 0x38bdf8, 0.35, 1.0);
+      spawnShockwave3D(cPos, 0xfacc15, 24);
+      sendGrove('ULT'); sendWio('FX:ULT'); playSfx('ult');
+      spawnFloat3D(new THREE.Vector3(game.player.x, 3.8, game.player.z), '✨ 合体共鸣爆发！', '#f59e0b', 26);
+      if (game.boss.active) damageBoss(220, game.boss.weakness, '✨ 合体共鸣');
+      else { for (let i = game.slimes.length - 1; i >= 0; i--) damageSlime(i, 180, game.player.elem); }
+    }
+
+    window.addEventListener('keydown', (e) => {
+      // 在输入框（如 AI 配置弹窗）打字时不触发游戏快捷键
+      const tag = (document.activeElement && document.activeElement.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+      keys[e.code] = true;
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') pulseHwTag('hwTagLight', 300);
+      if (e.code === 'KeyW' || e.code === 'KeyA' || e.code === 'KeyS' || e.code === 'KeyD') pulseHwTag('hwTagMove', 220);
+
+      if (!game.running) return;
+      if (e.code === 'Space' || e.code === 'KeyK') { e.preventDefault(); pulseHwTag('hwTagSwing', 300); castSpell(true, 1.15); }
+      if (e.code === 'Digit1') { pulseHwTag('hwTagElem', 360); setElement(0); }
+      if (e.code === 'Digit2') { pulseHwTag('hwTagElem', 360); setElement(1); }
+      if (e.code === 'Digit3') { pulseHwTag('hwTagElem', 360); setElement(2); }
+      if (e.code === 'Tab') { e.preventDefault(); pulseHwTag('hwTagElem', 360); setElement((game.player.elem + 1) % 3); }
+      if (e.code === 'KeyE') { pulseHwTag('hwTagSound', 600); triggerSonicBlast(); }
+      if (e.code === 'KeyQ') { pulseHwTag('hwTagSlam', 600); triggerTableSlam(); }
+      if (e.code === 'KeyF') { pulseHwTag('hwTagBtn', 500); triggerInteractOrDetonate(); }
+      if (e.code === 'KeyJ') { pulseHwTag('hwTagDash', 420); triggerDash(); }
+      if (e.code === 'KeyR') { pulseHwTag('hwTagAir', 800); triggerWindHeal(); }
+      if (e.code === 'KeyT') { pulseHwTag('hwTagHum', 1000); triggerWarmOverdrive(); }
+      if (e.code === 'KeyC') { triggerDualResonance(); }
+      if (e.code === 'KeyL' || e.code === 'KeyX') { pulseHwTag('hwTagUlt', 700); triggerUltimate(); }
+      if (e.code === 'KeyV') {
+        pulseHwTag('hwTagLevel', 400);
+        firstPerson = !firstPerson;
+        const btnCam = document.getElementById('btnCam');
+        if (btnCam) btnCam.textContent = firstPerson ? '🎥 视角: 第一人称' : '🎥 视角: 3D跟随';
+      }
+      if (e.code === 'KeyG') {
+        pulseHwTag('hwTagLevel', 500);
+        switchLevel(currentLevel === 2 ? 1 : 2);
+      }
+    });
+    window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    // =========================================================================
+    // 7. ?recordPromo=1 全自动 30 秒 3D 实机导演录屏模式（平时玩家游玩不激活）
+    // =========================================================================
+    if (new URLSearchParams(location.search).get('recordPromo') === '1') {
+      (() => {
+        ['.hud-top', '.center-stack', '.left-bottom', '.right-bottom', '#startModal', '#reportModal', '#demoDock'].forEach((sel) => {
+          const el = document.querySelector(sel);
+          if (el) el.style.display = 'none';
+        });
+        const recBadge = document.createElement('div');
+        recBadge.id = 'recStatus';
+        recBadge.style.cssText = 'position:fixed;top:12px;left:12px;z-index:9999;background:rgba(15,23,42,0.88);color:#fde047;padding:8px 14px;border-radius:10px;font:700 13px monospace;border:1px solid #f59e0b;';
+        recBadge.textContent = 'PROMO_INIT';
+        document.body.appendChild(recBadge);
+
+        setTimeout(() => {
+          startGame();
+          audioEnabled = false;
+          game.player.maxHp = 9999;
+          game.player.hp = 9999;
+          const modal = document.getElementById('startModal');
+          if (modal) modal.style.display = 'none';
+
+          const stream = canvas3d.captureStream(30);
+          const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+          const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6000000 });
+          const chunks = [];
+          recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+          recorder.onstop = async () => {
+            recBadge.textContent = 'PROMO_UPLOADING';
+            try {
+              const blob = new Blob(chunks, { type: 'video/webm' });
+              const resp = await fetch('/api/save-promo-webm', { method: 'POST', body: blob });
+              const data = await resp.json();
+              recBadge.textContent = data && data.ok ? `PROMO_RECORD_DONE (${data.bytes} bytes)` : 'PROMO_RECORD_ERROR';
+            } catch (err) {
+              recBadge.textContent = 'PROMO_RECORD_ERROR';
+            }
+          };
+
+          recorder.start(500);
+          const t0 = performance.now();
+          let stepFlag = 0;
+
+          // 30 秒全自动导演镜头与招式编排
+          const dirLoop = setInterval(() => {
+            const sec = (performance.now() - t0) / 1000;
+            recBadge.textContent = `PROMO_RECORDING ${sec.toFixed(1)}s / 30.5s`;
+            game.player.hp = 9999;
+            camYaw += 0.011; // 丝滑电影环绕运镜
+
+            if (sec >= 0.0 && stepFlag < 1) {
+              stepFlag = 1;
+              keys['KeyW'] = true;
+            }
+            if (sec >= 5.2 && stepFlag < 2) {
+              stepFlag = 2;
+              triggerDash();
+            }
+            if (sec >= 6.2 && stepFlag < 3) {
+              stepFlag = 3;
+              setElement(1);
+              castSpell(true, 1.8);
+            }
+            if (sec >= 7.0 && stepFlag < 4) {
+              stepFlag = 4;
+              setElement(2);
+              castSpell(true, 1.8);
+            }
+            if (sec >= 7.8 && stepFlag < 5) {
+              stepFlag = 5;
+              triggerSonicBlast();
+            }
+            if (sec >= 8.8 && stepFlag < 6) {
+              stepFlag = 6;
+              triggerDash();
+            }
+            if (sec >= 10.0 && stepFlag < 7) {
+              stepFlag = 7;
+              keys['KeyW'] = false;
+              setElement(0);
+              triggerWindHeal();
+            }
+            if (sec >= 15.0 && stepFlag < 8) {
+              stepFlag = 8;
+              switchLevel(2);
+              game.player.maxHp = 9999;
+              game.player.hp = 9999;
+              game.boss.active = true;
+              bossGroup.visible = true;
+              keys['KeyW'] = true;
+            }
+            if (sec >= 20.2 && stepFlag < 9) {
+              stepFlag = 9;
+              triggerWindHeal();
+            }
+            if (sec >= 22.8 && stepFlag < 10) {
+              stepFlag = 10;
+              triggerTableSlam();
+            }
+            if (sec >= 24.0 && stepFlag < 11) {
+              stepFlag = 11;
+              triggerDash();
+            }
+            if (sec >= 25.2 && stepFlag < 12) {
+              stepFlag = 12;
+              keys['KeyW'] = false;
+              game.player.energy = 100;
+              triggerDualResonance();
+            }
+            if (sec >= 26.8 && stepFlag < 13) {
+              stepFlag = 13;
+              game.player.energy = 100;
+              triggerUltimate();
+            }
+            if (sec >= 28.2 && stepFlag < 14) {
+              stepFlag = 14;
+              triggerSonicBlast();
+            }
+            if (sec >= 30.5) {
+              clearInterval(dirLoop);
+              keys['KeyW'] = false;
+              if (recorder.state !== 'inactive') recorder.stop();
+            }
+          }, 33);
+        }, 2500);
+      })();
+    }
+  </script>
+</body>
+</html>
